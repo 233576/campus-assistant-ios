@@ -4,12 +4,24 @@
 
 - 使用微信官方 OpenSDK 2.1.1（CI 从腾讯官方地址下载，并校验 SHA-256）。
 - `WashingPaySheet` 识别 App 支付参数后，通过 `WeChatPayManager` 发送 `PayReq`。
+- 若服务端只返回小程序 JSAPI 参数（缺 `partnerid`，无法构造 `PayReq`），客户端参考胖乖 Android 的兼容实现，生成 `weixin://wap/pay` 手动链接；支付面板提供「生成微信支付链接」原生 Sheet（显示、复制、打开），并优先使用服务端返回的 H5 链接。
 - iOS 的 `PayReq` 没有 `appId` 字段：`WeChatPayManager` 发送前会用实际使用的移动应用 AppID 调用 `WXApi.registerApp`。`BaseReq.openID` 是微信用户标识，不是 AppID，不能填成 AppID。
 - `CampusAssistantApp` 处理 URL Scheme 与 Universal Link 回调；支付结果最终以服务端 `payStatus` / 查单为准，不把客户端 `errCode == 0` 当作到账。
 - 仓库默认配置：
   - `WECHAT_APP_ID = wxfe32bf17aed1de7a`
   - `WECHAT_UNIVERSAL_LINK_HOST = h5.qiekj.com`
 - `wxfe32bf17aed1de7a` 是从胖乖生活官方 Android 客户端 v1.154.0 的 `WXPayEntryActivity`、`WXEntryActivity`、`WechatSdkKt.wechatPay` 中核对到的移动应用 AppID，不是小程序 AppID。官方 iOS App（`com.qiekj.QEUser`）也使用同一移动应用体系。
+
+## 胖乖 Android 兼容回退（本次新增，未验证）
+
+胖乖 Android 在遇到小程序 JSAPI 参数时，会按 H5 入口的字段顺序拼出 `weixin://wap/pay?appid=...&noncestr=...&package=...&prepayid=...&sign=...&timestamp=...`，并在缺少 AppID 或仍是旧小程序 AppID `wxd1eab8ed00ec3c5b` 时改用 `wxfe32bf17aed1de7a`。iOS 端现在按同样的兼容思路补齐：
+
+- `PGProtocol.wechatSchemes` 保留服务端原样给出的 `weixin://` / `wxp://` 链接，同时支持从 App/JSAPI 字段生成标准六字段候选，以及带 `partnerid` / `signType` 的备用候选。
+- `PGProtocol.wechatPaymentLink` 优先返回服务端 `mweb_url` / `h5_url` 等 HTTP 链接，其次是 `code_url`，最后才是生成的 `weixin://wap/pay` 链接。
+- 支付面板的「生成微信支付链接」会打开原生 Sheet，可复制链接或交给系统打开；若服务端给了 H5 链接，主按钮会优先进入应用内 H5。
+- 支付宝的 `k=v&...` orderString 也会包进官方 `alipays://platformapi/startapp?appId=20000125&orderSuffix=...` 入口。
+
+**这不是“原生 App 支付已修好”的结论。** `paySign` 是服务端按具体小程序 AppID / 参数生成的签名；把 AppID 换成移动应用 AppID 后，微信仍可能返回验签失败或“商户传入的appid参数不正确”。这条回退只能作为最后一搏，不保证日用。要稳定使用原生 App 支付，仍需服务端返回完整移动应用 App Pay 参数（`partnerid` / `prepayid` / `noncestr` / `timestamp` / `sign`），并完成下面的微信开放平台登记、签名与 AASA 配置。
 
 ## 为什么现在仍不能保证“日用”
 
@@ -82,3 +94,5 @@
 - 产物 `CampusAssistant-unsigned.ipa` 大小 1,358,505 字节，SHA-256 为 `e8ef16a018e20097c6eb0d599e1f40c4c44909789949d2644368bfd23b8156e8`。
 - 解包核对：`Payload/CampusAssistant.app` 结构正确，arm64 真机架构，最低 iOS 16.0，无 `_CodeSignature` 与描述文件；`Info.plist` 中 `WeChatAppID=wxfe32bf17aed1de7a`、`WeChatUniversalLink=https://h5.qiekj.com/`、URL Scheme 也正确展开。
 - 尚未在真机带微信的环境下验证 `PayReq` 拉起与到账；上面列出的微信开放平台登记、签名与 AASA 仍是“稳定日用”的前置条件。
+
+> 注：上一条构建验证是兼容回退与补丁之前的记录；本次兼容回退的 CI 验证将在构建完成后补充到本文件。

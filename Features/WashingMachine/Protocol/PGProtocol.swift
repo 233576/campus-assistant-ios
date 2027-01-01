@@ -21,6 +21,8 @@ enum PGProtocol {
     static let payTypeAlipay = 13
     static let payTypeWeChat = 31          // 抓包实证：prePay 用 31 才回真实 prepayParam
     static let payTypeWeChatLegacy = 32    // 旧渠道列表里出现的值，做兼容
+    static let wechatOfficialAppId = WeChatConfiguration.officialCompatibilityAppId
+    static let wechatLegacyMiniAppId = "wxd1eab8ed00ec3c5b"
 
     static func payTitle(_ payType: Int) -> String {
         switch payType {
@@ -70,7 +72,8 @@ enum PGProtocol {
 
     /// 一条支付串要怎么交给对应 App：可能是服务端原样返回的 scheme、H5 地址、扫码串，
     /// 也可能是只能交给微信 OpenSDK 的原生/JSAPI 参数。
-    /// 禁止把原生参数拼成 `weixin://wap/pay`：该入口属于 H5 支付，参数与签名体系不同。
+    /// 对小程序 JSAPI 参数保留一个手动生成/复制的 `weixin://wap/pay` 兼容入口：
+    /// 这是按胖乖 Android 客户端做法移植的尽力回退，并不保证微信验签成功。
     struct PayHandoff {
         var schemes: [URL] = []
         var web: URL?
@@ -119,20 +122,82 @@ enum PGProtocol {
         return ""
     }
 
-    /// 只接受服务端明确返回的微信 scheme，绝不把 App/JSAPI 支付参数改写成 H5 网关地址。
-    /// 过去拼出来的地址会被微信以“商户传入的appid参数不正确”拒绝。
+    /// 服务端给的小程序 AppID 不能直接用于移动应用支付；缺失或是旧小程序 AppID 时，
+    /// 改用从官方 Android 客户端核对的移动应用 AppID，供兼容链接尝试。
+    static func effectiveWechatAppId(_ detected: String) -> String {
+        let value = detected.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty || value.lowercased() == wechatLegacyMiniAppId.lowercased() {
+            return wechatOfficialAppId
+        }
+        return value
+    }
+
+    static func needsWechatAppIdRepair(_ fields: [String: String]) -> Bool {
+        let raw = firstValue(fields, ["appid", "appId", "app_id"])
+        return raw.isEmpty || raw.lowercased() == wechatLegacyMiniAppId.lowercased()
+    }
+
+    private static func wechatWapURL(_ fields: [String: String]) -> URL? {
+        let query = fields.keys.sorted().compactMap { key -> String? in
+            guard let value = fields[key], !value.isEmpty else { return nil }
+            return "\(key)=\(SecureDigest.formEncode(value))"
+        }.joined(separator: "&")
+        guard !query.isEmpty else { return nil }
+        return URL(string: "weixin://wap/pay?" + query)
+    }
+
+    /// 按胖乖 Android 兼容方案生成 `weixin://wap/pay` 候选（不是 OpenSDK `PayReq`）。
+    /// 服务端原样给出的 `weixin://`/`wxp://` 链接优先保留；否则尝试标准六字段及带
+    /// partnerid / signType 的候选。JSAPI 参数的签名仍可能被微信拒绝。
     static func wechatSchemes(_ fields: [String: String]) -> [URL] {
-        let keys = ["weixinUrl", "weixin_url", "wxpayUrl", "wxpay_url",
-                    "weixin", "scheme", "payScheme", "pay_scheme",
-                    "payUrl", "pay_url", "url", "link"]
+        let originalKeys = ["weixinUrl", "weixin_url", "wxpayUrl", "wxpay_url",
+                            "weixin", "scheme", "payScheme", "pay_scheme",
+                            "payUrl", "pay_url", "url", "link"]
         var result: [URL] = []
-        for key in keys {
+        for key in originalKeys {
             guard let value = fields[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
                   isWeChatScheme(value), let url = URL(string: value),
                   !result.contains(url) else { continue }
-            if !result.contains(url) {
-                result.append(url)
-            }
+            result.append(url)
+        }
+
+        let package = firstValue(fields, ["package", "packageValue"])
+        var prepay = firstValue(fields, ["prepayid", "prepayId", "prepay_id"])
+        if prepay.isEmpty, package.hasPrefix("prepay_id=") {
+            prepay = String(package.dropFirst("prepay_id=".count))
+        }
+        let sign = firstValue(fields, ["sign", "paySign", "pay_sign"])
+        guard !prepay.isEmpty, !sign.isEmpty else { return result }
+
+        let appid = effectiveWechatAppId(firstValue(fields, ["appid", "appId", "app_id"]))
+        let nonce = firstValue(fields, ["noncestr", "nonceStr", "nonce_str"])
+        let stamp = firstValue(fields, ["timestamp", "timeStamp", "time_stamp"])
+        let partner = firstValue(fields, ["partnerid", "partnerId", "mch_id"])
+        let signType = firstValue(fields, ["signType", "sign_type"])
+
+        let standard: [String: String] = [
+            "appid": appid,
+            "noncestr": nonce,
+            "package": package.isEmpty ? "Sign=WXPay" : package,
+            "prepayid": prepay,
+            "timestamp": stamp,
+            "sign": sign
+        ]
+        var variants: [[String: String]] = [standard]
+        if !partner.isEmpty {
+            var withPartner = standard
+            withPartner["partnerid"] = partner
+            variants.append(withPartner)
+        }
+        if !signType.isEmpty {
+            var withSignType = standard
+            withSignType["signType"] = signType
+            variants.append(withSignType)
+        }
+
+        for variant in variants {
+            guard let url = wechatWapURL(variant), !result.contains(url) else { continue }
+            result.append(url)
         }
         return result
     }
@@ -158,11 +223,60 @@ enum PGProtocol {
         return !identity.isEmpty || !sign.isEmpty
     }
 
+    /// 支付面板「生成微信支付链接」按钮使用：优先服务端真实 H5/二维码链接，
+    /// 其次用 App/JSAPI 参数生成修正过 AppID 的 `weixin://wap/pay` 兼容链接。
+    /// 返回空串表示当前支付串不含可生成的微信支付链接。
+    static func wechatPaymentLink(param: String) -> String {
+        let raw = param.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return "" }
+        let lower = raw.lowercased()
+        if lower.hasPrefix("weixin://") || lower.hasPrefix("wxp://")
+            || lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            return raw
+        }
+        let fields = payFields(raw)
+        guard !fields.isEmpty else { return "" }
+        let mweb = firstValue(fields, ["mweb_url", "mwebUrl", "mweburl"])
+        if isHTTPString(mweb) { return mweb }
+        let h5 = firstValue(fields, ["h5_url", "h5Url", "payUrl", "pay_url", "url", "link"])
+        if isHTTPString(h5) { return h5 }
+        let codeURL = firstValue(fields, ["code_url", "codeUrl", "codeurl", "qr_code", "qrCode"])
+        if !codeURL.isEmpty { return codeURL }
+        if let generated = wechatSchemes(fields).first { return generated.absoluteString }
+        if raw.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://.*", options: .regularExpression) != nil {
+            return raw
+        }
+        return ""
+    }
+
+    private static func isHTTPString(_ value: String) -> Bool {
+        guard let url = URL(string: value) else { return false }
+        return isHTTPURL(url)
+    }
+
     static func handoff(param: String, payType: Int) -> PayHandoff {
         var result = PayHandoff()
         let raw = param.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else {
             result.note = "服务端没有返回支付串"
+            return result
+        }
+
+        // 纯 scheme / HTTP 支付串要先按原样处理，不能被 `k=v` 字段解析拆成伪字段。
+        let rawLower = raw.lowercased()
+        if rawLower.hasPrefix("weixin://") || rawLower.hasPrefix("wxp://")
+            || rawLower.hasPrefix("alipays://") {
+            if let url = URL(string: raw) {
+                result.schemes = [url]
+                result.qr = raw
+            }
+            return result
+        }
+        if let url = URL(string: raw), isHTTPURL(url) {
+            result.web = url
+            if payType == payTypeWeChat || payType == payTypeWeChatLegacy || payType == payTypeAlipay {
+                result.qr = raw
+            }
             return result
         }
 
@@ -181,22 +295,46 @@ enum PGProtocol {
             }
 
             if payType == payTypeWeChat || payType == payTypeWeChatLegacy {
-                let direct = wechatSchemes(fields)
-                if !direct.isEmpty {
-                    result.schemes = direct
-                }
-                if looksLikeWeChatAppParam(fields) {
+                let appIdRepaired = needsWechatAppIdRepair(fields)
+                let wap = wechatSchemes(fields)
+                if !wap.isEmpty {
+                    result.schemes = wap
                     result.isWechatAppParam = true
+                    result.note = appIdRepaired
+                        ? "检测到支付串未带微信 AppID（或仍是旧的小程序 AppID），已改用官方安卓 AppID \(wechatOfficialAppId) 生成微信支付链接。若微信仍提示验签失败，请换余额 / 支付宝，或用另一台手机扫码。"
+                        : "已生成微信支付链接（weixin://wap/pay）；若微信仍提示验签失败，请换余额 / 支付宝，或用另一台手机扫码。"
                 }
+                if looksLikeWeChatAppParam(fields) { result.isWechatAppParam = true }
                 if !ticket.isEmpty,
                    let url = URL(string: "weixin://dl/business/?t=" + ticket),
-                   isWeChatScheme(url.absoluteString) {
+                   isWeChatScheme(url.absoluteString),
+                   !result.schemes.contains(url) {
                     result.schemes.append(url)
                 }
-                if result.isWechatAppParam && result.schemes.isEmpty && result.web == nil {
+                let codeLower = codeURL.lowercased()
+                if (codeLower.hasPrefix("weixin://") || codeLower.hasPrefix("wxp://")),
+                   let url = URL(string: codeURL), isWeChatScheme(codeURL),
+                   !result.schemes.contains(url) {
+                    result.schemes.insert(url, at: 0)
+                }
+                if result.web != nil {
+                    result.note = "已拿到微信 H5 支付链接，点击「打开微信支付付款」会优先进入 H5；也可以点「生成微信支付链接」复制备用链接。"
+                } else if result.isWechatAppParam && result.schemes.isEmpty {
                     result.note = result.qr == nil
                         ? "服务端返回的是微信 App/JSAPI 支付参数。若这不是完整的 App 支付参数，无法直接拉起；请改用支付宝或余额。"
                         : "服务端返回的是微信 App/JSAPI 支付参数。若这不是完整的 App 支付参数，请用另一台手机扫描二维码，或改用支付宝/余额。"
+                }
+            }
+
+            // 支付宝 orderString 可能是 k=v&... 形态；上面的字段解析会把它当字段表，
+            // 但真正拉起仍需包进官方 alipays:// 入口（与胖乖 Android 兼容实现一致）。
+            if result.qr == nil && result.web == nil && result.schemes.isEmpty
+                && (payType == payTypeAlipay || payType == 15)
+                && !raw.hasPrefix("{") && !raw.hasPrefix("[") {
+                let encoded = SecureDigest.formEncode(raw)
+                if let url = URL(string: "alipays://platformapi/startapp?appId=20000125&orderSuffix=" + encoded) {
+                    result.schemes = [url]
+                    result.qr = url.absoluteString
                 }
             }
 

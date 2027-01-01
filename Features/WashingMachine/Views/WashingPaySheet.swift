@@ -6,7 +6,8 @@ import WebKit
 ///
 /// - 微信：拿 `prepayParam`，可能是 `mweb_url`（走应用内网页，网页里会自己唤起微信）、
 ///   `code_url`（画二维码）、`weixin://`（直接 open），也可能是 App 支付参数。
-///   完整的 App 支付参数通过官方 OpenSDK 的 `PayReq` 发起；不完整时仍保留换渠道/扫码回退。
+///   完整的 App 支付参数通过官方 OpenSDK 的 `PayReq` 发起；不完整时仍保留换渠道/扫码回退，
+///   并可按胖乖 Android 的兼容做法手动生成/复制 `weixin://wap/pay` 链接（不保证验签成功）。
 /// - 支付宝：拼 `alipays://platformapi/startapp?appId=20000125&orderSuffix=…`，同时出二维码。
 /// - 余额：`/pay/unify/pay` 当场扣款。
 struct WashingPaySheet: View {
@@ -22,6 +23,7 @@ struct WashingPaySheet: View {
     @State private var showingRecharge = false
     @State private var showingWebPay = false
     @State private var webPayURL: URL?
+    @State private var generatedWeChatLink: String?
     @State private var showRaw = false
     @State private var showParam = false
 
@@ -100,6 +102,14 @@ struct WashingPaySheet: View {
                                 }
                             }
                     }
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { generatedWeChatLink != nil },
+                set: { if !$0 { generatedWeChatLink = nil } }
+            )) {
+                if let link = generatedWeChatLink {
+                    WashingWeChatLinkView(link: link)
                 }
             }
             .alert("提示", isPresented: Binding(
@@ -325,6 +335,18 @@ struct WashingPaySheet: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+
+                if isWeChatPayType {
+                    Button {
+                        generateWeChatLink()
+                    } label: {
+                        Label("生成微信支付链接", systemImage: "link")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(current.prepayParam.isEmpty || switching)
+                }
             }
 
             Button {
@@ -375,8 +397,19 @@ struct WashingPaySheet: View {
         if let request = weChatRequest,
            weChatPay.unavailabilityReason(for: request) == nil {
             if let error = weChatPay.send(request) {
-                alertMessage = error
+                if plan.web == nil && plan.schemes.isEmpty {
+                    alertMessage = error
+                    return
+                }
+                // 原生注册/拉起立即失败时，继续走下面已有的 H5 或兼容链接回退。
+            } else {
+                return
             }
+        }
+        // 服务端明确给了微信 H5 时，优先用应用内网页（JSAPI 参数通常不能直接拉起 App）。
+        if isWeChatPayType, let web = plan.web {
+            webPayURL = web
+            showingWebPay = true
             return
         }
         if !plan.schemes.isEmpty {
@@ -394,10 +427,10 @@ struct WashingPaySheet: View {
                 reason = weChatPay.unavailabilityReason(for: request)
                     ?? "当前无法通过微信 OpenSDK 发起支付。"
             } else {
-                reason = "服务端返回的是微信 App/JSAPI 支付参数，但缺少 partnerid / prepayid / noncestr / timestamp / sign，无法作为 App 支付发起。"
+                reason = "服务端返回的是微信 App/JSAPI 支付参数，但缺少生成 App 支付或兼容链接所需的字段，无法直接发起。"
             }
             UIPasteboard.general.string = current.prepayParam
-            alertMessage = reason + " 参数已复制到剪贴板；可以换余额、换支付宝，或用另一台手机扫码。"
+            alertMessage = reason + " 参数已复制到剪贴板；可先点「重新取支付串」，或换余额 / 支付宝，或用另一台手机扫码。"
             return
         }
         alertMessage = "没有可用的跳转方式，先用另一台手机扫码吧"
@@ -425,12 +458,17 @@ struct WashingPaySheet: View {
         return nil
     }
 
-    /// 依次尝试服务端原样返回的跳转链接；客户端不再拼接微信 H5 支付地址。
+    /// 依次尝试服务端原样返回的跳转链接，以及按 Android 兼容方案生成的微信链接。
     private func openSchemes(_ urls: [URL], index: Int) {
         guard index < urls.count else {
             UIPasteboard.general.string = current.prepayParam
-            alertMessage = "系统没有接受任何一个\(PGProtocol.payTitle(payType))跳转链接。"
-                + "支付串已复制到剪贴板；也可以换渠道，或用另一台手机扫码。"
+            if isWeChatPayType {
+                alertMessage = "系统没有接受任何微信支付跳转链接。可以点「生成微信支付链接」复制备用链接，"
+                    + "或换渠道，或用另一台手机扫码。"
+            } else {
+                alertMessage = "系统没有接受任何一个\(PGProtocol.payTitle(payType))跳转链接。"
+                    + "支付串已复制到剪贴板；也可以换渠道，或用另一台手机扫码。"
+            }
             return
         }
         let url = urls[index]
@@ -440,6 +478,15 @@ struct WashingPaySheet: View {
                     openSchemes(urls, index: index + 1)
                 }
             }
+        }
+    }
+
+    private func generateWeChatLink() {
+        let link = PGProtocol.wechatPaymentLink(param: current.prepayParam)
+        if link.isEmpty {
+            alertMessage = "当前支付串里没有可生成的微信支付链接。请先点「重新取支付串」，或换余额 / 支付宝再试。"
+        } else {
+            generatedWeChatLink = link
         }
     }
 
@@ -498,6 +545,75 @@ struct WashingPaySheet: View {
         await store.cancelPending()
         paying = false
         dismiss()
+    }
+}
+
+/// 微信支付兼容链接：显示、复制、打开。原生 App 支付仍优先走 OpenSDK `PayReq`。
+private struct WashingWeChatLinkView: View {
+    let link: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var alertMessage: String?
+
+    private var lowerLink: String { link.lowercased() }
+    private var isHTTP: Bool {
+        lowerLink.hasPrefix("http://") || lowerLink.hasPrefix("https://")
+    }
+    private var isScheme: Bool {
+        lowerLink.hasPrefix("weixin://") || lowerLink.hasPrefix("wxp://")
+            || lowerLink.hasPrefix("alipays://")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("兼容支付链接") {
+                    Text("这是按当前支付串生成的备用链接，只对应当前待支付订单，不要转发给他人。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text(link)
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                }
+                Section {
+                    Button {
+                        UIPasteboard.general.string = link
+                        alertMessage = "链接已复制"
+                    } label: {
+                        Label("复制链接", systemImage: "doc.on.doc")
+                    }
+                    if isHTTP || isScheme, let url = URL(string: link) {
+                        Button {
+                            UIApplication.shared.open(url)
+                        } label: {
+                            Label("打开链接", systemImage: "arrow.up.right.square")
+                        }
+                    }
+                }
+                Section("提示") {
+                    Text(isHTTP
+                         ? "这是服务端给出的 H5 支付链接。付款后回到本应用，点「我付好了，查状态」确认结果。"
+                         : "该链接是兼容回退，并不等同于完整 App 支付参数；如果微信提示 AppID、签名或商户参数不正确，请换余额 / 支付宝，或用另一台手机扫码。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("微信支付链接")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .alert("提示", isPresented: Binding(
+                get: { alertMessage != nil },
+                set: { if !$0 { alertMessage = nil } }
+            )) {
+                Button("好", role: .cancel) { alertMessage = nil }
+            } message: {
+                Text(alertMessage ?? "")
+            }
+        }
     }
 }
 
