@@ -278,6 +278,24 @@ struct AccountSettings: Codable {
         nasName = try container.decodeIfPresent(String.self, forKey: .nasName) ?? ""
     }
 
+    /// 密码只保存在内存与 Keychain 中；写 UserDefaults 时故意不编码 `password`。
+    /// 旧的 v1/v2 缓存仍可被上面的解码器读取，并在下一次 persist 时覆盖为不含密码的格式。
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(username, forKey: .username)
+        try container.encode(appUuid, forKey: .appUuid)
+        try container.encode(selectedProfileID, forKey: .selectedProfileID)
+        try container.encode(customProfiles, forKey: .customProfiles)
+        try container.encode(accounts, forKey: .accounts)
+        try container.encodeIfPresent(currentAccountID, forKey: .currentAccountID)
+        try container.encode(autoReconnect, forKey: .autoReconnect)
+        try container.encode(reconnectInterval, forKey: .reconnectInterval)
+        try container.encode(autoRebind, forKey: .autoRebind)
+        try container.encode(serviceType, forKey: .serviceType)
+        try container.encode(portalOverride, forKey: .portalOverride)
+        try container.encode(nasName, forKey: .nasName)
+    }
+
     static func `default`() -> AccountSettings {
         AccountSettings(
             username: "",
