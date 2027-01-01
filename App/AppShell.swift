@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AppShell: View {
+    @EnvironmentObject private var washingStore: WashingMachineStore
     @State private var selectedTab: AppTab = .washingMachine
 
     var body: some View {
@@ -23,6 +24,15 @@ struct AppShell: View {
                 }
                 .tag(AppTab.account)
         }
+        .preferredColorScheme(.dark)
+        .task {
+            await washingStore.autoDetectOnLaunch()
+        }
+        .onAppear {
+            washingStore.startClock()
+        }
+        .onDisappear {
+            washingStore.stopClock()
+        }
     }
 }
-

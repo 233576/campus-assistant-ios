@@ -56,7 +56,6 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: 用于扫描洗衣机二维码以识别设备。
-        NSPhotoLibraryAddUsageDescription: 用于将支付二维码保存到相册。
         NSLocalNetworkUsageDescription: 用于校园网状态检测和网关认证。
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
@@ -107,4 +106,3 @@ schemes:
       config: Debug
     archive:
       config: Release
-
