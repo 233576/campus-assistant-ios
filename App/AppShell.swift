@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppShell: View {
     @EnvironmentObject private var washingStore: WashingMachineStore
+    @EnvironmentObject private var giWiFiStore: GiWiFiStore
     @State private var selectedTab: AppTab = .washingMachine
 
     var body: some View {
@@ -18,7 +19,7 @@ struct AppShell: View {
                 }
                 .tag(AppTab.giWiFi)
 
-            AccountCenterView()
+            AccountCenterView(selectedTab: $selectedTab)
                 .tabItem {
                     Label(AppTab.account.title, systemImage: AppTab.account.systemImage)
                 }
@@ -27,6 +28,9 @@ struct AppShell: View {
         .preferredColorScheme(.dark)
         .task {
             await washingStore.autoDetectOnLaunch()
+        }
+        .task {
+            await giWiFiStore.autoDetectOnLaunch()
         }
         .onAppear {
             washingStore.startClock()

@@ -29,6 +29,9 @@ struct WashingPaySheet: View {
     private var handoff: PGProtocol.PayHandoff {
         PGProtocol.handoff(param: current.prepayParam, payType: payType)
     }
+    private var openButtonTitle: String {
+        handoff.canOpen ? "打开\(PGProtocol.payTitle(payType))付款" : "请扫码或更换支付方式"
+    }
     private var balanceText: String {
         let text = store.user?.balanceText ?? ""
         return text.isEmpty ? "—" : text
@@ -346,7 +349,7 @@ struct WashingPaySheet: View {
                 Button {
                     openPayTarget()
                 } label: {
-                    Text("打开\(PGProtocol.payTitle(payType))付款")
+                    Text(openButtonTitle)
                         .font(.system(size: 16, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
@@ -354,7 +357,7 @@ struct WashingPaySheet: View {
                 .buttonStyle(AppButtonStyle(
                     tint: payType == PGProtocol.payTypeWeChat ? AppTheme.green : AppTheme.accent,
                     filled: true, height: 50))
-                .disabled(switching)
+                .disabled(switching || !handoff.canOpen)
 
                 Button {
                     UIPasteboard.general.string = current.prepayParam
@@ -425,7 +428,7 @@ struct WashingPaySheet: View {
         alertMessage = "没有可用的跳转方式，先用另一台手机扫码吧"
     }
 
-    /// 依次尝试多个 scheme（微信 wap/pay 有几种字段组合，能通一种就够）。
+    /// 依次尝试服务端原样返回的跳转链接；客户端不再拼接微信 H5 支付地址。
     private func openSchemes(_ urls: [URL], index: Int) {
         guard index < urls.count else {
             UIPasteboard.general.string = current.prepayParam
