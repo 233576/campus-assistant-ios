@@ -4,7 +4,7 @@
 
 - 使用微信官方 OpenSDK 2.1.1（CI 从腾讯官方地址下载，并校验 SHA-256）。
 - `WashingPaySheet` 识别 App 支付参数后，通过 `WeChatPayManager` 发送 `PayReq`。
-- `WeChatPayManager` 在发送前把实际使用的 AppID 写入 `PayReq.openID`。这里曾漏填，是微信提示“商户传入的appid参数不正确”的直接原因之一。
+- iOS 的 `PayReq` 没有 `appId` 字段：`WeChatPayManager` 发送前会用实际使用的移动应用 AppID 调用 `WXApi.registerApp`。`BaseReq.openID` 是微信用户标识，不是 AppID，不能填成 AppID。
 - `CampusAssistantApp` 处理 URL Scheme 与 Universal Link 回调；支付结果最终以服务端 `payStatus` / 查单为准，不把客户端 `errCode == 0` 当作到账。
 - 仓库默认配置：
   - `WECHAT_APP_ID = wxfe32bf17aed1de7a`

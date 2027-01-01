@@ -87,9 +87,8 @@ final class WeChatPayManager: NSObject, ObservableObject, WXApiDelegate {
         }
 
         let req = PayReq()
-        // PayReq.openID 是实际随请求发给微信的 AppID；漏填时微信会报
-        // “商户传入的appid参数不正确”，即使 registerApp 使用的 AppID 正确。
-        req.openID = appId
+        // iOS 的 PayReq 没有 appId 字段：AppID 通过上面的 registerApp 绑定；
+        // BaseReq.openID 是用户标识，不能拿来填 AppID。
         req.partnerId = request.partnerId
         req.prepayId = request.prepayId
         req.nonceStr = request.nonceStr
