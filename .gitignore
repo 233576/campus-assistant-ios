@@ -1,0 +1,22 @@
+# XcodeGen output
+*.xcodeproj/
+*.xcworkspace/
+BuildSupport/Generated/Info.plist
+
+# Build and packaging output
+build/
+DerivedData/
+package/
+.ipa-verify/
+*.ipa
+ipa-listing.txt
+ci-build.log
+environment.txt
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
+
