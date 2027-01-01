@@ -208,7 +208,11 @@ enum PGProtocol {
                     result.schemes = [url]
                 }
             }
-            if result.qr == nil && result.web == nil && result.schemes.isEmpty {
+            // App/JSAPI parameters need a native WeChat SDK PayReq; they are not
+            // a malformed payment string. Keep the SDK guidance instead of
+            // overwriting it with the generic "no jump information" message.
+            if !result.isWechatAppParam
+                && result.qr == nil && result.web == nil && result.schemes.isEmpty {
                 result.note = "支付串里没有可用的跳转信息"
             }
             return result

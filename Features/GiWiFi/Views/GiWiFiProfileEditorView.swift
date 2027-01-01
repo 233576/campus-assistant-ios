@@ -18,198 +18,89 @@ struct GiWiFiProfileEditorView: View {
 
     private var isNew: Bool { profile == nil }
 
+    private var kindSelection: Binding<DeviceKind> {
+        Binding(
+            get: { kind },
+            set: { select($0) }
+        )
+    }
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                AppBackground()
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        identityCard
-                        modelCard
-                        macCard
-                        presetCard
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 40)
-                }
-                .scrollIndicators(.hidden)
-            }
-            .navigationTitle(isNew ? "新建设备档案" : "编辑设备档案")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(AppTheme.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        save()
-                    } label: {
-                        Text("保存")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .appPill(selected: canSave)
-                    }
-                    .disabled(!canSave)
-                    .opacity(canSave ? 1 : 0.45)
-                }
-            }
-            .onAppear(perform: fill)
-        }
-        .preferredColorScheme(.dark)
-    }
-
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && staModelValue.count >= 3
-    }
-
-    // MARK: - 身份
-
-    private var identityCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            AppSectionHeader(title: "身份")
-
-            HStack(spacing: 10) {
-                Image(systemName: "tag.fill")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.textTertiary)
-                    .frame(width: 18)
-                TextField("档案名称（例如 我的 iPad）", text: $name)
-                    .foregroundStyle(.white)
-            }
-            .appField()
-
-            HStack(spacing: 8) {
-                ForEach(DeviceKind.allCases) { option in
-                    let selected = kind == option
-                    Button {
-                        select(option)
-                    } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: option.symbol)
-                                .font(.system(size: 15, weight: .medium))
-                            Text(option.title)
-                                .font(.caption.weight(.medium))
+            Form {
+                Section {
+                    TextField("档案名称（例如：我的 iPad）", text: $name)
+                    Picker("设备类型", selection: kindSelection) {
+                        ForEach(DeviceKind.allCases) { option in
+                            Label(option.title, systemImage: option.symbol).tag(option)
                         }
-                        .foregroundStyle(selected ? AppTheme.accent : AppTheme.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .appPill(selected: selected)
                     }
-                    .buttonStyle(.plain)
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("身份")
+                } footer: {
+                    Text("btype=\(kind.btype) · staType=\(kind.staType)：GiWiFi 只认手机 / 平板 / 电脑三类。")
                 }
-            }
 
-            Text("btype=\(kind.btype) · staType=\(kind.staType)：GiWiFi 只认手机 / 平板 / 电脑三类。")
-                .font(.caption2)
-                .foregroundStyle(AppTheme.textTertiary)
-        }
-        .padding(16)
-        .appCard()
-    }
+                Section("机型描述 staModel") {
+                    TextField("厂商（如 Xiaomi）", text: $manufacturer)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    TextField("型号（如 M2011K2C）", text: $model)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    TextField("SDK（如 30）", text: $sdk)
+                        .keyboardType(.numberPad)
+                    TextField("Android 版本（如 11）", text: $release)
+                        .keyboardType(.decimalPad)
+                    LabeledContent("上传值") {
+                        Text(staModelValue)
+                            .font(.footnote.monospaced())
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
 
-    // MARK: - 机型
+                Section {
+                    TextField("留空则用本机 / 服务端返回的 MAC", text: $macOverride)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.characters)
+                        .font(.body.monospaced())
+                } header: {
+                    Text("伪装 MAC")
+                } footer: {
+                    Text("iOS 读不到真实 MAC，这里填的地址会直接写进认证报文；留空则按 IP 识别。")
+                }
 
-    private var modelCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            AppSectionHeader(title: "机型描述 staModel")
-
-            VStack(spacing: 10) {
-                labeledField("厂商", "如 Xiaomi", $manufacturer)
-                labeledField("型号", "如 M2011K2C", $model)
-                labeledField("SDK", "如 30", $sdk, keyboard: .numberPad)
-                labeledField("Android 版本", "如 11", $release, keyboard: .decimalPad)
-            }
-
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.circle")
-                    .font(.caption2)
-                Text("上传值：\(staModelValue)")
-                    .font(.system(.caption2, design: .monospaced))
-                    .lineLimit(2)
-            }
-            .foregroundStyle(AppTheme.textSecondary)
-        }
-        .padding(16)
-        .appCard()
-    }
-
-    private func labeledField(_ label: String, _ placeholder: String,
-                              _ text: Binding<String>,
-                              keyboard: UIKeyboardType = .default) -> some View {
-        HStack(spacing: 10) {
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(AppTheme.textSecondary)
-                .frame(width: 66, alignment: .leading)
-            TextField(placeholder, text: text)
-                .keyboardType(keyboard)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .foregroundStyle(.white)
-        }
-        .appField(radius: 12)
-    }
-
-    // MARK: - MAC
-
-    private var macCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            AppSectionHeader(title: "伪装 MAC")
-
-            HStack(spacing: 10) {
-                Image(systemName: "number")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.textTertiary)
-                    .frame(width: 18)
-                TextField("留空则用本机 / 服务端返回的 MAC", text: $macOverride)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.characters)
-                    .foregroundStyle(.white)
-            }
-            .appField()
-
-            Text("iOS 读不到真实 MAC，这里填的地址会直接写进认证报文；留空则按 IP 识别。")
-                .font(.caption2)
-                .foregroundStyle(AppTheme.textTertiary)
-        }
-        .padding(16)
-        .appCard()
-    }
-
-    // MARK: - 快速填充
-
-    private var presetCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            AppSectionHeader(title: "快速填充")
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                Section("快速填充") {
                     ForEach(TerminalProfile.builtins) { preset in
                         Button {
                             apply(preset)
                         } label: {
-                            Text(preset.name)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .appPill()
+                            Label(preset.name, systemImage: preset.kind.symbol)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
-                .padding(.vertical, 2)
             }
+            .navigationTitle(isNew ? "新建设备档案" : "编辑设备档案")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        save()
+                    }
+                    .disabled(!canSave)
+                }
+            }
+            .onAppear(perform: fill)
         }
-        .padding(16)
-        .appCard(fill: AppTheme.surfaceLow)
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && staModelValue.count >= 3
     }
 
     private var staModelValue: String {

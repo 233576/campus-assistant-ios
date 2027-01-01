@@ -22,41 +22,17 @@ struct WashingScanSheet: View {
                         .ignoresSafeArea()
                     reticle
                 } else {
-                    VStack(spacing: 14) {
-                        Image(systemName: "camera.viewfinder")
-                            .font(.system(size: 40, weight: .semibold))
-                            .foregroundStyle(AppTheme.textSecondary)
-                        Text(permission == .denied ? "相机权限被关掉了" : "需要相机权限才能扫码")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppTheme.textPrimary)
-                        Text(permission == .denied
-                             ? "到「设置 → 隐私与安全性 → 相机」里打开，或者直接在下方手动输入机器码。"
-                             : "也可以直接在下方手动输入机器码。")
-                            .font(.system(size: 12))
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(AppTheme.textTertiary)
-                            .padding(.horizontal, 24)
-                        if permission == .denied, let url = URL(string: UIApplication.openSettingsURLString) {
-                            Button("去设置") { UIApplication.shared.open(url) }
-                                .buttonStyle(AppButtonStyle(tint: AppTheme.accent, filled: false, height: 44))
-                                .padding(.horizontal, 60)
-                        }
-                    }
+                    permissionPrompt
                 }
-
-                VStack {
-                    Spacer()
-                    manualInput
-                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                manualInput
             }
             .navigationTitle("扫码 / 机器码")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(AppTheme.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.accent)
                 }
             }
         }
@@ -72,13 +48,35 @@ struct WashingScanSheet: View {
         }
     }
 
+    private var permissionPrompt: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "camera.viewfinder")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text(permission == .denied ? "相机权限被关掉了" : "需要相机权限才能扫码")
+                .font(.headline)
+            Text(permission == .denied
+                 ? "到「设置 → 隐私与安全性 → 相机」里打开，或者直接在下方手动输入机器码。"
+                 : "也可以直接在下方手动输入机器码。")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 24)
+            if permission == .denied, let url = URL(string: UIApplication.openSettingsURLString) {
+                Button("去设置") { UIApplication.shared.open(url) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
+        }
+    }
+
     private var reticle: some View {
         VStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.9), lineWidth: 2)
                 .frame(width: 220, height: 220)
             Text("对准洗衣机上的二维码")
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.white.opacity(0.85))
         }
     }
@@ -87,25 +85,17 @@ struct WashingScanSheet: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 TextField("机器码或二维码链接（NQT=…）", text: $manual)
+                    .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                    .appField()
                 Button {
                     if let text = UIPasteboard.general.string {
                         manual = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     }
                 } label: {
-                    Text("粘贴")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(AppTheme.accent)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 11)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(AppTheme.accent.opacity(0.14))
-                        )
+                    Label("粘贴", systemImage: "doc.on.clipboard")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
             }
             Button {
                 let code = manual.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -114,13 +104,14 @@ struct WashingScanSheet: View {
                 dismiss()
             } label: {
                 Text("用这个机器码")
-                    .font(.system(size: 15, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(AppButtonStyle(tint: AppTheme.accent, filled: true, height: 48))
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(manual.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(16)
-        .background(AppTheme.surface.opacity(0.96))
+        .background(.regularMaterial)
     }
 
     private func requestPermission() {

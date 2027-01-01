@@ -7,33 +7,83 @@ struct WashingOrdersView: View {
     @State private var cancelling: PGOrder?
 
     var body: some View {
-        ZStack {
-            AppBackground()
-
-            ScrollView {
-                VStack(spacing: 14) {
-                    header
-
-                    if let pending = store.pending {
-                        pendingCard(pending)
-                    }
-
-                    if store.orders.isEmpty {
-                        emptyCard
-                    } else {
-                        VStack(spacing: 10) {
-                            ForEach(store.orders) { order in
-                                orderCard(order)
+        List {
+            if let pending = store.pending {
+                Section("待支付") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Label("待支付", systemImage: "exclamationmark.triangle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Text(pending.price.isEmpty ? "—" : "¥\(pending.price)")
+                                .font(.headline)
+                                .foregroundStyle(.orange)
+                        }
+                        Text(pending.machineName.isEmpty ? pending.orderId : pending.machineName)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            Button {
+                                Task { await store.checkPendingPayment() }
+                            } label: {
+                                Text("我付好了")
+                                    .frame(maxWidth: .infinity)
                             }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.orange)
+
+                            Button(role: .destructive) {
+                                Task { await store.cancelPending() }
+                            } label: {
+                                Text("撤销")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 28)
             }
-            .refreshable {
-                await store.refreshOrders()
+
+            if store.orders.isEmpty {
+                Section {
+                    VStack(spacing: 8) {
+                        Image(systemName: "list.bullet.rectangle")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text(store.loggedIn ? "还没有订单记录" : "登录后才能看订单")
+                            .font(.headline)
+                        Text("在洗衣页扫码下单后，这里会出现记录。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                }
+            } else {
+                Section("订单（\(store.orders.count)）") {
+                    ForEach(Array(store.orders.enumerated()), id: \.element.id) { index, order in
+                        if index > 0 { Divider() }
+                        orderRow(order)
+                    }
+                }
             }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("订单")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    Task { await store.refreshOrders() }
+                } label: {
+                    Label("刷新", systemImage: "arrow.clockwise")
+                }
+                .disabled(store.isBusy)
+            }
+        }
+        .refreshable {
+            await store.refreshOrders()
         }
         .confirmationDialog(
             cancelling.map { "撤销订单 \($0.orderNo.isEmpty ? $0.id : $0.orderNo)？" } ?? "",
@@ -53,160 +103,64 @@ struct WashingOrdersView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("订单")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                Text(store.loggedIn ? "共 \(store.orders.count) 条" : "登录后可查看")
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
-            Spacer()
-            Button {
-                Task { await store.refreshOrders() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
-                    .frame(width: 38, height: 38)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(AppTheme.surfaceHigh)
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(store.isBusy)
-        }
-        .padding(.top, 12)
-    }
-
-    private func pendingCard(_ pending: WashingPendingPayment) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.orange)
-                Text("待支付")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                Spacer()
-                Text(pending.price.isEmpty ? "—" : "¥\(pending.price)")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppTheme.orange)
-            }
-            Text(pending.machineName.isEmpty ? pending.orderId : pending.machineName)
-                .font(.system(size: 12))
-                .foregroundStyle(AppTheme.textTertiary)
-            HStack(spacing: 10) {
-                Button {
-                    Task { await store.checkPendingPayment() }
-                } label: {
-                    Text("我付好了")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(AppButtonStyle(tint: AppTheme.orange, filled: true, height: 44))
-
-                Button {
-                    Task { await store.cancelPending() }
-                } label: {
-                    Text("撤销")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(AppButtonStyle(tint: AppTheme.red, filled: false, height: 44))
-            }
-        }
-        .padding(16)
-        .appCard(fill: AppTheme.orange.opacity(0.08))
-    }
-
-    private var emptyCard: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "list.bullet.rectangle")
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(AppTheme.textTertiary)
-            Text(store.loggedIn ? "还没有订单记录" : "登录后才能看订单")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(AppTheme.textSecondary)
-            Text("在洗衣页扫码下单后，这里会出现记录。")
-                .font(.system(size: 12))
-                .foregroundStyle(AppTheme.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-        .appCard(fill: AppTheme.surfaceLow)
-    }
-
-    private func orderCard(_ order: PGOrder) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+    private func orderRow(_ order: PGOrder) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(order.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AppTheme.textPrimary)
+                        .font(.headline)
                     Text(subtitle(order))
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.textTertiary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(order.displayStatusText)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(statusColor(order.status))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .appPill(selected: true, tint: statusColor(order.status))
             }
 
             if order.isRunning(now: store.now) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(order.remainingText(now: store.now))
-                            .font(.system(size: 26, weight: .semibold, design: .rounded))
+                            .font(.system(size: 24, weight: .semibold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(AppTheme.accent)
+                            .foregroundStyle(.tint)
                         Text("后洗好")
-                            .font(.system(size: 12))
-                            .foregroundStyle(AppTheme.textSecondary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                         Text(order.finishText(now: store.now))
-                            .font(.system(size: 11))
-                            .foregroundStyle(AppTheme.textTertiary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    AppProgressBar(progress: order.progress(now: store.now),
-                                    tint: AppTheme.accent,
-                                    height: 6)
+                    ProgressView(value: min(max(order.progress(now: store.now), 0), 1))
                 }
             }
 
             HStack(spacing: 10) {
                 Text(order.amountText)
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppTheme.textPrimary)
+                    .font(.headline)
                 if !order.shopName.isEmpty {
                     Text(order.shopName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.textTertiary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
             }
 
             if order.isUnpaid {
-                Button {
+                Button(role: .destructive) {
                     cancelling = order
                 } label: {
                     Text("撤销订单")
-                        .font(.system(size: 13, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(AppButtonStyle(tint: AppTheme.red, filled: false, height: 40))
+                .buttonStyle(.bordered)
             }
         }
-        .padding(14)
-        .appCard()
+        .padding(.vertical, 4)
     }
 
     /// 时间 + 订单号 + 原始状态码，方便对着服务端核状态。
@@ -220,13 +174,13 @@ struct WashingOrdersView: View {
 
     private func statusColor(_ status: Int) -> Color {
         switch status {
-        case 0: return AppTheme.orange
-        case 1: return AppTheme.textTertiary
-        case 2: return AppTheme.accent
-        case 3: return AppTheme.green
-        case 4: return AppTheme.textTertiary
-        case 5, 6: return AppTheme.purple
-        default: return AppTheme.textSecondary
+        case 0: return .orange
+        case 1: return .secondary
+        case 2: return .accentColor
+        case 3: return .green
+        case 4: return .secondary
+        case 5, 6: return .purple
+        default: return .secondary
         }
     }
 }

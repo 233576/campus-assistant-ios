@@ -14,58 +14,52 @@ struct GiWiFiAccountsView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                AppBackground()
-
-                ScrollView {
-                    VStack(spacing: 12) {
-                        if store.accounts.isEmpty {
-                            emptyCard
-                        } else {
-                            ForEach(store.accounts) { account in
-                                row(account)
-                            }
+            List {
+                if store.accounts.isEmpty {
+                    Section {
+                        VStack(spacing: 8) {
+                            Label("还没有账号", systemImage: "person.crop.circle.badge.plus")
+                                .font(.headline)
+                            Text("添加校园网账号（手机号 + 密码）后即可认证")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
                         }
-
-                        Button {
-                            adding = true
-                        } label: {
-                            Label("添加账号", systemImage: "plus")
-                                .font(.footnote.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(AppButtonStyle(tint: AppTheme.accent, filled: false, height: 44))
-                        .padding(.top, 4)
-
-                        Text("密码只存在本机钥匙串；每个账号有独立的设备标识 appUuid。")
-                            .font(.caption2)
-                            .foregroundStyle(AppTheme.textTertiary)
-                            .padding(.top, 4)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 32)
+                } else {
+                    Section("账号") {
+                        ForEach(store.accounts) { account in
+                            row(account)
+                        }
+                    }
                 }
-                .scrollIndicators(.hidden)
+
+                Section {
+                    Button {
+                        adding = true
+                    } label: {
+                        Label("添加账号", systemImage: "plus")
+                    }
+                } footer: {
+                    Text("密码只存在本机钥匙串；每个账号有独立的设备标识 appUuid。")
+                }
             }
+            .listStyle(.insetGrouped)
             .navigationTitle("账号管理")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(AppTheme.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if isPicker {
                         Button("关闭") { dismiss() }
-                            .foregroundStyle(AppTheme.textSecondary)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         adding = true
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppTheme.textPrimary)
+                        Label("添加账号", systemImage: "plus")
                     }
                 }
             }
@@ -92,24 +86,6 @@ struct GiWiFiAccountsView: View {
         }
     }
 
-    private var emptyCard: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "person.crop.circle.badge.plus")
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(AppTheme.textTertiary)
-            Text("还没有账号")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(AppTheme.textPrimary)
-            Text("添加校园网账号（手机号 + 密码）后即可认证")
-                .font(.caption)
-                .foregroundStyle(AppTheme.textTertiary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 26)
-        .appCard()
-    }
-
     private func row(_ account: Account) -> some View {
         let isCurrent = account.id == store.settings.currentAccountID
         return Button {
@@ -119,43 +95,27 @@ struct GiWiFiAccountsView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(isCurrent ? AppTheme.accent.opacity(0.2) : AppTheme.surfaceHigh)
-                        .frame(width: 36, height: 36)
-                    Text(String(account.displayName.prefix(1)))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isCurrent ? AppTheme.accent : AppTheme.textSecondary)
-                }
-
+                Image(systemName: isCurrent ? "person.crop.circle.fill" : "person.crop.circle")
+                    .font(.title2)
+                    .foregroundStyle(isCurrent ? .accentColor : .secondary)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(account.displayName)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(AppTheme.textPrimary)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
                         if isCurrent {
                             Text("当前")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(AppTheme.green)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .appPill(selected: true, tint: AppTheme.green)
+                                .font(.caption)
+                                .foregroundStyle(.green)
                         }
                     }
                     Text(account.username)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.textTertiary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-
                 Spacer(minLength: 0)
-
-                Image(systemName: "arrow.right.circle")
-                    .font(.system(size: 17))
-                    .foregroundStyle(AppTheme.accent)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .appCard()
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -202,59 +162,34 @@ struct GiWiFiAccountEditorView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                AppBackground()
-
-                ScrollView {
-                    VStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            AppSectionHeader(title: "账号")
-
-                            field(icon: "person.fill", placeholder: "校园网账号（手机号）", text: $username, secure: false)
-                            field(icon: "lock.fill", placeholder: isNew ? "密码" : "密码（留空则不修改）",
-                                  text: $password, secure: true)
-                        }
-                        .padding(16)
-                        .appCard()
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            AppSectionHeader(title: "备注名")
-                            field(icon: "tag.fill", placeholder: "例如 我的手机 / 室友账号", text: $name, secure: false)
-                            Text("备注名只是给自己看的，认证时用的是上面的账号。")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.textTertiary)
-                        }
-                        .padding(16)
-                        .appCard(fill: AppTheme.surfaceLow)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 32)
+            Form {
+                Section("账号") {
+                    TextField("校园网账号（手机号）", text: $username)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textContentType(.username)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    SecureField(isNew ? "密码" : "密码（留空则不修改）", text: $password)
+                        .textContentType(.password)
                 }
-                .scrollIndicators(.hidden)
+
+                Section {
+                    TextField("备注名（例如：我的手机 / 室友账号）", text: $name)
+                } header: {
+                    Text("备注名")
+                } footer: {
+                    Text("备注名只是给自己看的，认证时用的是上面的账号。")
+                }
             }
             .navigationTitle(isNew ? "添加账号" : "编辑账号")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(AppTheme.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        save()
-                    } label: {
-                        Text("保存")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .appPill(selected: canSave)
-                    }
-                    .disabled(!canSave)
-                    .opacity(canSave ? 1 : 0.45)
+                    Button("保存") { save() }
+                        .disabled(!canSave)
                 }
             }
             .onAppear {
@@ -262,29 +197,6 @@ struct GiWiFiAccountEditorView: View {
                 username = account?.username ?? ""
             }
         }
-    }
-
-    private func field(icon: String, placeholder: String,
-                       text: Binding<String>, secure: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.footnote)
-                .foregroundStyle(AppTheme.textTertiary)
-                .frame(width: 18)
-            if secure {
-                SecureField(placeholder, text: text)
-                    .textContentType(.password)
-                    .foregroundStyle(.white)
-            } else {
-                TextField(placeholder, text: text)
-                    .keyboardType(.numbersAndPunctuation)
-                    .textContentType(.username)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .foregroundStyle(.white)
-            }
-        }
-        .appField()
     }
 
     private func save() {

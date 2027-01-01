@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct PlaceholderFeatureView: View {
     let title: String
@@ -7,29 +6,27 @@ struct PlaceholderFeatureView: View {
     let systemImage: String
 
     var body: some View {
-        ZStack {
-            Color(uiColor: .systemGroupedBackground)
-                .ignoresSafeArea()
-
-            VStack(spacing: 16) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(.tint)
-
-                Text(title)
-                    .font(.title2.bold())
-
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-
-                Text("功能移植将在后续阶段接入")
-                    .font(.footnote)
-                    .foregroundStyle(.tertiary)
+        List {
+            Section {
+                VStack(spacing: 12) {
+                    Image(systemName: systemImage)
+                        .font(.largeTitle)
+                        .foregroundStyle(.tint)
+                    Text(title)
+                        .font(.title3.bold())
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Text("功能移植将在后续阶段接入")
+                        .font(.footnote)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle(title)
     }
 }

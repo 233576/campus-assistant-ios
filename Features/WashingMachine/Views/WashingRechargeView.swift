@@ -41,28 +41,35 @@ struct WashingRechargeView: View {
         }
     }
 
+    private var balanceText: String {
+        let text = store.user?.balanceText ?? ""
+        return text.isEmpty ? "—" : text
+    }
+
+    private var orgText: String {
+        if let device = store.device, !device.orgName.isEmpty { return device.orgName }
+        return store.balances.first?.shopNames ?? "—"
+    }
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                AppBackground()
+            Form {
+                balancesSection
+                pageSection
 
-                VStack(spacing: 0) {
-                    banner
-
-                    if store.loginToken().isEmpty {
-                        emptyState
-                    } else {
-                        switcher
-                        if page == .recharge {
-                            shopField
-                        }
-                        if let url = url {
-                            WashingRechargeWebContainer(url: url)
-                                .id(url.absoluteString)
-                        } else {
-                            missingShop
-                        }
+                if store.loginToken().isEmpty {
+                    Section {
+                        Label("登录后才有充值链接", systemImage: "wifi.exclamationmark")
+                            .font(.headline)
+                        Text("先在「洗衣机」页登录手机号，再回来充值。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                } else {
+                    if page == .recharge {
+                        shopSection
+                    }
+                    contentSection
                 }
             }
             .navigationTitle("账户充值")
@@ -70,16 +77,13 @@ struct WashingRechargeView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(copied ? "已复制" : "复制链接") { copyLink() }
-                        .foregroundStyle(AppTheme.accent)
                         .disabled(url == nil)
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .onAppear {
             if shopIdDraft.isEmpty { shopIdDraft = store.device?.shopId ?? "" }
             Task { await store.refreshBalances() }
@@ -92,141 +96,88 @@ struct WashingRechargeView: View {
         }
     }
 
-    private var banner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "wallet.bifold.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppTheme.orange)
-                Text("账号余额 ¥ \(store.user?.balanceText.replacingOccurrences(of: "¥", with: "") ?? "—")")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                Spacer()
-                Button {
-                    Task {
-                        await store.refreshProfile()
-                        await store.refreshBalances()
-                    }
-                } label: {
-                    Text("刷新")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AppTheme.accent)
-                }
-                .buttonStyle(.plain)
+    private var balancesSection: some View {
+        Section {
+            LabeledContent("账号余额") {
+                Text("¥ \(balanceText)")
+                    .monospacedDigit()
             }
-            HStack(spacing: 6) {
-                Text("店铺余额 \(store.shopBalanceText)")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(store.shopBalanceTotal > 0 ? AppTheme.green : AppTheme.textTertiary)
-                if !store.balances.isEmpty {
-                    Text("· \(store.device?.orgName ?? store.balances[0].shopNames)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                }
-                Spacer()
+            LabeledContent("店铺余额") {
+                Text(store.shopBalanceText)
+                    .monospacedDigit()
+                    .foregroundStyle(store.shopBalanceTotal > 0 ? .green : .secondary)
             }
+            if !store.balances.isEmpty {
+                LabeledContent("网点", value: orgText)
+            }
+            Button {
+                Task {
+                    await store.refreshProfile()
+                    await store.refreshBalances()
+                }
+            } label: {
+                Label("刷新余额", systemImage: "arrow.clockwise")
+            }
+        } header: {
+            Text("余额")
+        } footer: {
             Text("洗衣机账户余额分两种：账号余额（通用，官方渠道充）和店铺余额（本页充值，可直接付这台机器）。")
-                .font(.system(size: 11))
-                .foregroundStyle(AppTheme.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(AppTheme.surface)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(AppTheme.stroke).frame(height: 1)
         }
     }
 
-    private var switcher: some View {
-        HStack(spacing: 8) {
-            ForEach(Page.allCases) { item in
-                Button {
-                    page = item
-                } label: {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(.plain)
-                .appPill(selected: page == item, tint: AppTheme.orange)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-    }
-
-    private var shopField: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Text("店铺 ID")
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppTheme.textTertiary)
-                TextField("店铺 ID（当前机器所在网点）", text: $shopIdDraft)
-                    .font(.system(size: 13, design: .monospaced))
-                    .keyboardType(.numberPad)
-                    .textInputAutocapitalization(.never)
-                    .appField()
-                if editingShop {
-                    Button("打开") {
-                        appliedShopId = shopIdDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        editingShop = false
-                    }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
-                } else {
-                    Button("改") { editingShop = true }
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AppTheme.textSecondary)
+    private var pageSection: some View {
+        Section("页面") {
+            Picker("页面", selection: $page) {
+                ForEach(Page.allCases) { item in
+                    Text(item.title).tag(item)
                 }
             }
-            HStack(spacing: 6) {
-                Text(shopId.isEmpty ? "没有店铺 ID：先扫码识别一台洗衣机，或手填网点编号。" : "当前店铺：\(store.device?.orgName ?? "—") · \(shopId)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(shopId.isEmpty ? AppTheme.orange : AppTheme.textTertiary)
-                    .lineLimit(2)
-                Spacer()
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var shopSection: some View {
+        Section {
+            TextField("店铺 ID（当前机器所在网点）", text: $shopIdDraft)
+                .keyboardType(.numberPad)
+                .textInputAutocapitalization(.never)
+                .font(.body.monospacedDigit())
+            if editingShop {
+                Button("打开") {
+                    appliedShopId = shopIdDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    editingShop = false
+                }
+            } else {
+                Button("修改店铺 ID") {
+                    editingShop = true
+                }
+            }
+        } header: {
+            Text("店铺")
+        } footer: {
+            Text(shopId.isEmpty
+                 ? "没有店铺 ID：先扫码识别一台洗衣机，或手填网点编号。"
+                 : "当前店铺：\(store.device?.orgName ?? "—") · \(shopId)")
+        }
+    }
+
+    @ViewBuilder
+    private var contentSection: some View {
+        if let url = url {
+            Section(page.title) {
+                WashingRechargeWebContainer(url: url)
+                    .id(url.absoluteString)
+                    .frame(minHeight: 430)
+            }
+        } else {
+            Section {
+                Label("还没有店铺 ID", systemImage: "number.square")
+                    .font(.headline)
+                Text("充值页按店铺开通。先在洗衣机页扫码识别一台洗衣机，或者在手填网点编号后点「打开」。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-
-    private var missingShop: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "number.square")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(AppTheme.textTertiary)
-            Text("还没有店铺 ID")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(AppTheme.textSecondary)
-            Text("充值页按店铺开通。先在洗衣页扫码识别一台洗衣机，\n或者在上面手填网点编号后点「打开」。")
-                .font(.system(size: 12))
-                .foregroundStyle(AppTheme.textTertiary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(30)
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(AppTheme.textTertiary)
-            Text("登录后才有充值链接")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(AppTheme.textSecondary)
-            Text("先在「洗衣」页登录手机号，再回来充值。")
-                .font(.system(size: 12))
-                .foregroundStyle(AppTheme.textTertiary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(30)
     }
 
     private func copyLink() {
@@ -249,9 +200,6 @@ struct WashingRechargeWebContainer: UIViewRepresentable {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         let webView = WKWebView(frame: .zero, configuration: config)
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
-        webView.scrollView.backgroundColor = .clear
         webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = context.coordinator
         webView.load(URLRequest(url: url))

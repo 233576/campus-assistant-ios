@@ -26,66 +26,37 @@ struct GiWiFiPortalWebView: View {
             }
             .navigationTitle(model.title.isEmpty ? "Portal 网页" : model.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(AppTheme.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") {
                         dismiss()
                         onClose()
-                    } label: {
-                        Text("关闭")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .appPill()
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 10) {
-                        Button {
-                            model.webView.goBack()
-                        } label: {
-                            Image(systemName: "chevron.backward")
-                                .font(.system(size: 14, weight: .semibold))
-                                .frame(width: 32, height: 32)
-                                .appPill()
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!model.canGoBack)
-                        .opacity(model.canGoBack ? 1 : 0.4)
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button {
+                        model.webView.goBack()
+                    } label: {
+                        Label("后退", systemImage: "chevron.backward")
+                    }
+                    .disabled(!model.canGoBack)
 
-                        Button {
-                            model.webView.reload()
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 14, weight: .semibold))
-                                .frame(width: 32, height: 32)
-                                .appPill()
-                        }
-                        .buttonStyle(.plain)
+                    Button {
+                        model.webView.reload()
+                    } label: {
+                        Label("刷新", systemImage: "arrow.clockwise")
                     }
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 6) {
-                    Image(systemName: "info.circle")
-                    Text("UA 已固定为当前设备档案，与服务端绑定保持一致")
-                }
-                .font(.caption2)
-                .foregroundStyle(AppTheme.textSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(AppTheme.surface)
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(AppTheme.strokeStrong)
-                        .frame(height: 1)
-                }
+                Label("UA 已固定为当前设备档案，与服务端绑定保持一致", systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(.bar)
             }
         }
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .onAppear {
             model.load(url, userAgent: userAgent)
         }

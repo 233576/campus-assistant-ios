@@ -15,11 +15,11 @@ struct AppQRCodeView: View {
                     .scaledToFit()
             } else {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(AppTheme.surfaceHigh)
+                    .fill(Color(uiColor: .secondarySystemFill))
                     .overlay(
                         Text("二维码生成失败")
-                            .font(.system(size: 12))
-                            .foregroundStyle(AppTheme.textTertiary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     )
             }
         }

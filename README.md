@@ -2,6 +2,8 @@
 
 当前仓库已完成**第五阶段：校园网（GiWiFi）模块移植**，并一并修复了未签名构建中微信支付跳转的 appid 错误。XcodeGen 工程、三 Tab 启动界面、未签名 IPA 的 CI 工作流以及洗衣机、校园网两个业务模块均已接入；公共层彻底去重和最终交付文档将在后续阶段完成。
 
+界面更新：全部页面与控件已改为 SwiftUI 原生 `NavigationStack`、`Form`/`List`、`Section`、`Picker`、`Toggle`、`TextField`、`Button`、`ProgressView` 等系统组件，移除自定义 `AppTheme` 卡片、按钮、输入框和选中胶囊样式；二维码业务组件与 `WKWebView` 容器保留，但外观也改用系统颜色。界面会跟随 iOS 浅色/深色模式与动态字体。
+
 ## 当前状态
 
 - App 显示名：校园助手

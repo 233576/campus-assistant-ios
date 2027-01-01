@@ -4,8 +4,6 @@ struct WashingMachineRootView: View {
     var body: some View {
         NavigationStack {
             LaundryView()
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
                         NavigationLink {

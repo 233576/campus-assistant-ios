@@ -25,7 +25,6 @@ struct AppShell: View {
                 }
                 .tag(AppTab.account)
         }
-        .preferredColorScheme(.dark)
         .task {
             await washingStore.autoDetectOnLaunch()
         }
