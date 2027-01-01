@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VENDOR_DIR="$ROOT_DIR/Vendor"
 XCFRAMEWORK="$VENDOR_DIR/WechatOpenSDK.xcframework"
 SDK_URL="https://dldir1.qq.com/WechatWebDev/opensdk/XCFramework/OpenSDK2.1.1.zip"
-EXPECTED_SHA256="57d4e48f89400b1eafed1284623beceadbf1182923e2755411982daeed6a79bd"
+EXPECTED_SHA256="57d4e48f89400b1eafed1284623beceadbf1182923e2755411982daeee6a79bd"
 
 echo "Downloading official WeChat OpenSDK 2.1.1..."
 WORK_DIR="$(mktemp -d)"
