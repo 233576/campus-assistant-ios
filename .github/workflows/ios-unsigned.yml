@@ -1,0 +1,80 @@
+name: iOS Unsigned Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-unsigned-ipa:
+    name: Build CampusAssistant (unsigned)
+    runs-on: macos-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare log files
+        run: |
+          : > ci-build.log
+          : > environment.txt
+
+      - name: Output environment information
+        run: |
+          set -o pipefail
+          {
+            echo "== runner =="
+            uname -a
+            sw_vers
+            echo "== Xcode =="
+            xcodebuild -version
+            xcode-select -p
+            echo "== Swift =="
+            swift --version
+            echo "== tools =="
+            ruby --version
+            bash --version | head -n 1
+          } 2>&1 | tee -a environment.txt
+
+      - name: Install build dependencies
+        run: |
+          set -o pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen 2>&1 | tee -a ci-build.log
+          fi
+          xcodegen --version 2>&1 | tee -a ci-build.log
+
+      - name: Generate project, build, verify, and package
+        run: |
+          set -o pipefail
+          bash scripts/ci/build-unsigned.sh 2>&1 | tee -a ci-build.log
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusAssistant-build-logs
+          path: |
+            ci-build.log
+            environment.txt
+            ipa-listing.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusAssistant-unsigned-ipa
+          path: CampusAssistant-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
