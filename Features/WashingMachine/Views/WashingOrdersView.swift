@@ -176,7 +176,7 @@ struct WashingOrdersView: View {
         switch status {
         case 0: return .orange
         case 1: return .secondary
-        case 2: return .accentColor
+        case 2: return Color.accentColor
         case 3: return .green
         case 4: return .secondary
         case 5, 6: return .purple

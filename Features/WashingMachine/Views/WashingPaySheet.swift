@@ -277,7 +277,7 @@ struct WashingPaySheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .tint(payType == PGProtocol.payTypeWeChat ? .green : .accentColor)
+                .tint(payType == PGProtocol.payTypeWeChat ? .green : Color.accentColor)
                 .disabled(switching || !handoff.canOpen)
 
                 Button {

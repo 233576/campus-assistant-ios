@@ -11,14 +11,14 @@ struct WashingProgressCard: View {
 
     private var remaining: TimeInterval { order.remaining(now: now) }
     private var isDone: Bool { remaining <= 0 }
-    private var tint: Color { isDone ? .green : .accentColor }
+    private var tint: Color { isDone ? .green : Color.accentColor }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let alert {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: alert.isWarning ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                        .foregroundStyle(alert.isWarning ? .orange : .accentColor)
+                        .foregroundStyle(alert.isWarning ? Color.orange : Color.accentColor)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(alert.title)
                             .font(.subheadline.weight(.semibold))

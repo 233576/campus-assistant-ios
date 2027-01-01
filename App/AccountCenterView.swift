@@ -18,7 +18,7 @@ struct AccountCenterView: View {
     private var giWiFiStateColor: Color {
         switch giWiFiStore.state {
         case .online: return .green
-        case .checking, .connecting: return .accentColor
+        case .checking, .connecting: return Color.accentColor
         case .failed: return .red
         case .offline, .idle: return .secondary
         }

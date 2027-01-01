@@ -97,7 +97,7 @@ struct GiWiFiAccountsView: View {
             HStack(spacing: 12) {
                 Image(systemName: isCurrent ? "person.crop.circle.fill" : "person.crop.circle")
                     .font(.title2)
-                    .foregroundStyle(isCurrent ? .accentColor : .secondary)
+                    .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(account.displayName)

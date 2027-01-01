@@ -322,7 +322,7 @@ struct GiWiFiRootView: View {
     private var stateColor: Color {
         switch store.state {
         case .online: return .green
-        case .checking, .connecting: return .accentColor
+        case .checking, .connecting: return Color.accentColor
         case .failed: return .red
         case .offline, .idle: return .secondary
         }
