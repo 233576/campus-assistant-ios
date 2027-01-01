@@ -6,13 +6,14 @@ import WebKit
 ///
 /// - 微信：拿 `prepayParam`，可能是 `mweb_url`（走应用内网页，网页里会自己唤起微信）、
 ///   `code_url`（画二维码）、`weixin://`（直接 open），也可能是 App 支付参数。
-///   未签名基线不集成微信 OpenSDK；App 支付参数只做提示、复制和换渠道/扫码回退。
+///   完整的 App 支付参数通过官方 OpenSDK 的 `PayReq` 发起；不完整时仍保留换渠道/扫码回退。
 /// - 支付宝：拼 `alipays://platformapi/startapp?appId=20000125&orderSuffix=…`，同时出二维码。
 /// - 余额：`/pay/unify/pay` 当场扣款。
 struct WashingPaySheet: View {
     let payment: WashingPendingPayment
 
     @EnvironmentObject private var store: WashingMachineStore
+    @EnvironmentObject private var weChatPay: WeChatPayManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var paying = false
@@ -29,7 +30,21 @@ struct WashingPaySheet: View {
     private var handoff: PGProtocol.PayHandoff {
         PGProtocol.handoff(param: current.prepayParam, payType: payType)
     }
+    private var isWeChatPayType: Bool {
+        payType == PGProtocol.payTypeWeChat || payType == PGProtocol.payTypeWeChatLegacy
+    }
+    private var weChatRequest: WeChatPayRequest? {
+        guard isWeChatPayType else { return nil }
+        return WeChatPayRequest(fields: PGProtocol.payFields(current.prepayParam))
+    }
+    private var canUseWeChatAppPay: Bool {
+        guard let request = weChatRequest else { return false }
+        return weChatPay.unavailabilityReason(for: request) == nil
+    }
     private var openButtonTitle: String {
+        if canUseWeChatAppPay {
+            return "打开微信 App 支付"
+        }
         if handoff.canOpen {
             return "打开\(PGProtocol.payTitle(payType))付款"
         }
@@ -94,6 +109,16 @@ struct WashingPaySheet: View {
                 Button("好", role: .cancel) { alertMessage = nil }
             } message: {
                 Text(alertMessage ?? "")
+            }
+            .onChange(of: weChatPay.callback) { callback in
+                guard let callback = callback else { return }
+                weChatPay.consumeCallback()
+                switch callback {
+                case .success:
+                    Task { await confirmWeChatPayment() }
+                case .cancelled, .failed(_):
+                    alertMessage = callback.message
+                }
             }
         }
     }
@@ -166,7 +191,7 @@ struct WashingPaySheet: View {
                             .frame(maxWidth: .infinity)
                     }
 
-                    if !handoff.note.isEmpty {
+                    if !handoff.note.isEmpty && weChatRequest == nil {
                         Label {
                             Text(handoff.note)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -175,6 +200,28 @@ struct WashingPaySheet: View {
                         }
                         .font(.footnote)
                         .foregroundStyle(.orange)
+                    }
+
+                    if let request = weChatRequest {
+                        if let reason = weChatPay.unavailabilityReason(for: request) {
+                            Label {
+                                Text(reason)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } icon: {
+                                Image(systemName: "info.circle")
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                        } else if let note = weChatRegistrationNote(for: request) {
+                            Label {
+                                Text(note)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } icon: {
+                                Image(systemName: "info.circle")
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -258,17 +305,6 @@ struct WashingPaySheet: View {
                 .controlSize(.large)
                 .disabled(paying)
             } else {
-                if !handoff.canOpen, handoff.isWechatAppParam {
-                    Label {
-                        Text("服务端返回的是微信 App/JSAPI 支付参数，不包含可跳转链接。未签名构建不集成微信 OpenSDK，可复制参数、更换支付方式或使用二维码。")
-                            .fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "info.circle")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-                }
-
                 Button {
                     openPayTarget()
                 } label: {
@@ -278,7 +314,7 @@ struct WashingPaySheet: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .tint(payType == PGProtocol.payTypeWeChat ? .green : Color.accentColor)
-                .disabled(switching || !handoff.canOpen)
+                .disabled(switching || (!handoff.canOpen && !canUseWeChatAppPay))
 
                 Button {
                     UIPasteboard.general.string = current.prepayParam
@@ -336,6 +372,13 @@ struct WashingPaySheet: View {
 
     private func openPayTarget() {
         let plan = handoff
+        if let request = weChatRequest,
+           weChatPay.unavailabilityReason(for: request) == nil {
+            if let error = weChatPay.send(request) {
+                alertMessage = error
+            }
+            return
+        }
         if !plan.schemes.isEmpty {
             openSchemes(plan.schemes, index: 0)
             return
@@ -346,12 +389,40 @@ struct WashingPaySheet: View {
             return
         }
         if plan.isWechatAppParam {
+            let reason: String
+            if let request = weChatRequest {
+                reason = weChatPay.unavailabilityReason(for: request)
+                    ?? "当前无法通过微信 OpenSDK 发起支付。"
+            } else {
+                reason = "服务端返回的是微信 App/JSAPI 支付参数，但缺少 partnerid / prepayid / noncestr / timestamp / sign，无法作为 App 支付发起。"
+            }
             UIPasteboard.general.string = current.prepayParam
-            alertMessage = "当前未签名构建不包含微信 OpenSDK，无法直接唤起这类 App 支付参数。"
-                + "参数已复制到剪贴板；可以换余额、换支付宝，或用另一台手机扫码。"
+            alertMessage = reason + " 参数已复制到剪贴板；可以换余额、换支付宝，或用另一台手机扫码。"
             return
         }
         alertMessage = "没有可用的跳转方式，先用另一台手机扫码吧"
+    }
+
+    private func weChatRegistrationNote(for request: WeChatPayRequest) -> String? {
+        let config = WeChatConfiguration.current
+        if let serverAppId = request.serverAppId {
+            if let config = config, config.appId == serverAppId {
+                if config.usesOfficialCompatibilityAppId,
+                   Bundle.main.bundleIdentifier != "com.qiekj.QEUser" {
+                    return "将尝试通过官方 OpenSDK 拉起微信；当前使用胖乖官方移动应用 AppID。若微信提示 AppID/Bundle ID/签名不匹配，需要在微信开放平台为该 AppID 登记本应用的 Bundle ID 与 Universal Link。"
+                }
+                return "将通过微信官方 OpenSDK 发起支付；支付结果以服务端确认和“查状态”为准。"
+            }
+            return "本次订单的 AppID 与当前构建配置不一致或当前未配置；微信回跳可能无法直达本应用。付款后请手动返回并点“我付好了，查状态”。"
+        }
+        if config != nil {
+            if let config = config, config.usesOfficialCompatibilityAppId,
+               Bundle.main.bundleIdentifier != "com.qiekj.QEUser" {
+                return "将尝试通过官方 OpenSDK 拉起微信；当前使用胖乖官方移动应用 AppID。若微信提示 AppID/Bundle ID/签名不匹配，需要在微信开放平台为该 AppID 登记本应用的 Bundle ID 与 Universal Link。"
+            }
+            return "将通过微信官方 OpenSDK 发起支付；支付结果以服务端确认和“查状态”为准。"
+        }
+        return nil
     }
 
     /// 依次尝试服务端原样返回的跳转链接；客户端不再拼接微信 H5 支付地址。
@@ -402,6 +473,23 @@ struct WashingPaySheet: View {
         } else {
             alertMessage = "还没查到付款成功。等几秒再点一次，或者去「订单」页看一下。"
         }
+    }
+
+    private func confirmWeChatPayment() async {
+        switching = true
+        for attempt in 0..<3 {
+            let paid = await store.checkPendingPayment()
+            if paid {
+                switching = false
+                dismiss()
+                return
+            }
+            if attempt < 2 {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
+        switching = false
+        alertMessage = "微信已返回支付界面，但服务端暂未确认到账。请等几秒再点“我付好了，查状态”，不要重复付款。"
     }
 
     private func cancelOrder() async {

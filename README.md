@@ -1,6 +1,6 @@
 # 校园助手 iOS
 
-当前仓库已完成**第五阶段：校园网（GiWiFi）模块移植**，并一并修复了未签名构建中微信支付跳转的 appid 错误。XcodeGen 工程、三 Tab 启动界面、未签名 IPA 的 CI 工作流以及洗衣机、校园网两个业务模块均已接入；公共层彻底去重和最终交付文档将在后续阶段完成。
+当前仓库已完成洗衣机与校园网（GiWiFi）模块移植、SwiftUI 原生界面改造，并接入微信官方 OpenSDK 的 App 支付能力。XcodeGen 工程、三 Tab 启动界面、未签名 IPA 的 CI 工作流均已接入；公共层彻底去重和最终交付文档将在后续阶段完成。
 
 界面更新：全部页面与控件已改为 SwiftUI 原生 `NavigationStack`、`Form`/`List`、`Section`、`Picker`、`Toggle`、`TextField`、`Button`、`ProgressView` 等系统组件，移除自定义 `AppTheme` 卡片、按钮、输入框和选中胶囊样式；二维码业务组件与 `WKWebView` 容器保留，但外观也改用系统颜色。界面会跟随 iOS 浅色/深色模式与动态字体。
 
@@ -19,7 +19,8 @@
 ## 洗衣机模块说明
 
 - 登录 Token 与手机号存入 Keychain；待支付订单信息使用 AES-GCM 加密文件保存，密钥在 Keychain。
-- 未签名基线不包含微信 OpenSDK。微信/支付宝优先使用服务端返回的原始支付参数，走服务端给出的 scheme/H5、应用内 H5、二维码或余额支付；客户端不再用微信 App/JSAPI 参数拼接 `weixin://wap/pay` 链接，也不再写入旧的小程序 appid 兜底。原 App/JSAPI 支付参数无法直接用于 H5 网关时，界面会提示改用二维码或更换渠道，支付结果以服务端订单/支付状态查询为准。
+- 已接入微信官方 OpenSDK 2.1.1：当订单返回完整的 App 支付参数（`appid` / `partnerid` / `prepayid` / `noncestr` / `timestamp` / `sign`）时，优先通过 `PayReq` 拉起微信收银台；回调结果以服务端订单/支付状态查询为准。服务端返回的 `mweb_url`、`code_url`、`weixin://` scheme 仍保留为回退，客户端不会用 App/JSAPI 参数自行拼接 H5 支付链接。
+- 原生支付需要同时满足：签名安装后的 App 带 `applinks:` 权限、微信开放平台为该移动应用 AppID 登记了当前 Bundle ID 与 Universal Link、关联域名提供有效 AASA。仓库默认使用从胖乖生活官方客户端提取的移动应用 AppID `wxfe32bf17aed1de7a` 与官方 H5 域名 `h5.qiekj.com` 做兼容尝试；当前 Bundle ID 为 `com.lnedu.campusassistant`，若未在开放平台登记，微信会拒绝或无法回跳。完整配置和限制见 [WECHAT-PAYMENT.md](WECHAT-PAYMENT.md)。
 - 扫码使用系统相机并需要相机权限；二维码展开展示、不写入相册。
 - 第四阶段已通过 GitHub Actions 的 Release 真机架构编译、未签名打包和包结构校验；真机或模拟器的启动与页面点击实测仍待最终验收阶段执行。
 
@@ -33,7 +34,7 @@
 
 ## 本地构建（macOS）
 
-需要 macOS、Xcode 和 XcodeGen；不需要 Apple 开发者账号或签名证书。
+需要 macOS、Xcode 和 XcodeGen；无需 Apple 开发者账号或签名证书即可产出未签名 IPA。构建脚本会自动下载并校验官方微信 OpenSDK，不需要个人 Token 或 Apple 签名材料。
 
 ```bash
 brew install xcodegen
@@ -42,9 +43,10 @@ bash scripts/ci/build-unsigned.sh
 
 构建完成后会生成 `CampusAssistant-unsigned.ipa`，以及用于核对的 `ipa-listing.txt`。完整 CI 位于 `.github/workflows/ios-unsigned.yml`。
 
+微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
+
 > 未签名 IPA 不能直接安装。必须通过 TrollStore、AltStore、SideStore、Sideloadly 等工具或环境处理后安装；具体限制和最终安装说明将在交付阶段补全。
 
 ## 后续阶段
 
-- 第六阶段：公共层抽取与去重
 - 第七阶段：未签名打包验证、完整 README、致谢和 LICENSE

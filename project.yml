@@ -25,11 +25,18 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
+    configFiles:
+      Debug: BuildSupport/WeChat.xcconfig
+      Release: BuildSupport/WeChat.xcconfig
     sources:
       - path: App
       - path: Core
       - path: Features
       - path: Shared
+    dependencies:
+      - framework: Vendor/WechatOpenSDK.xcframework
+        embed: false
+        codeSign: false
     info:
       path: BuildSupport/Generated/Info.plist
       properties:
@@ -57,11 +64,19 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: 用于扫描洗衣机二维码以识别设备。
         NSLocalNetworkUsageDescription: 用于校园网状态检测和网关认证。
+        WeChatAppID: $(WECHAT_APP_ID)
+        WeChatUniversalLink: https://$(WECHAT_UNIVERSAL_LINK_HOST)/
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: weixin
+            CFBundleURLSchemes:
+              - $(WECHAT_APP_ID)
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         LSApplicationQueriesSchemes:
           - alipay
           - weixin
+          - weixinULAPI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lnedu.campusassistant
@@ -72,6 +87,16 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -ObjC
+          - -all_load
+          - -lz
+          - -lsqlite3
+          - -lc++
+      configs:
+        Release:
+          CODE_SIGN_ENTITLEMENTS: BuildSupport/CampusAssistant.entitlements
 
   CampusAssistantTests:
     type: bundle.unit-test

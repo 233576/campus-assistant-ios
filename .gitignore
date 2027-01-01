@@ -2,6 +2,8 @@
 *.xcodeproj/
 *.xcworkspace/
 BuildSupport/Generated/Info.plist
+# Official WeChat OpenSDK is downloaded and checksum-verified by the build script.
+Vendor/WechatOpenSDK.xcframework/
 
 # Build and packaging output
 build/
@@ -19,4 +21,3 @@ xcuserdata/
 
 # macOS
 .DS_Store
-

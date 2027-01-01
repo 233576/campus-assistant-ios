@@ -195,8 +195,8 @@ enum PGProtocol {
                 }
                 if result.isWechatAppParam && result.schemes.isEmpty && result.web == nil {
                     result.note = result.qr == nil
-                        ? "服务端返回的是微信 App/JSAPI 支付参数，当前未签名构建未集成微信 OpenSDK，无法直接拉起。请改用支付宝或余额支付。"
-                        : "服务端返回的是微信 App/JSAPI 支付参数，当前未签名构建未集成微信 OpenSDK，无法直接拉起。请用另一台手机扫描二维码，或改用支付宝/余额。"
+                        ? "服务端返回的是微信 App/JSAPI 支付参数。若这不是完整的 App 支付参数，无法直接拉起；请改用支付宝或余额。"
+                        : "服务端返回的是微信 App/JSAPI 支付参数。若这不是完整的 App 支付参数，请用另一台手机扫描二维码，或改用支付宝/余额。"
                 }
             }
 

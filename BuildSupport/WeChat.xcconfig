@@ -1,0 +1,8 @@
+// 胖乖生活官方 Android v1.154.0 的移动应用 AppID。它同时用于官方 App 的
+// WXPayEntryActivity 和 WechatSdkKt.wechatPay 中的 PayReq，不是小程序 AppID。
+// 注意：微信 OpenSDK 还会校验微信开放平台登记的 iOS Bundle ID 与 Universal Link；
+// 要让原生 App 支付在本应用（com.lnedu.campusassistant）中可用，需要在开放平台
+// 为这个 AppID 登记对应信息，或改用本应用自己的移动应用 AppID 与关联域名。
+// GitHub Actions 可用同名仓库 Variables 覆盖此文件；本地可直接修改本文件。
+WECHAT_APP_ID = wxfe32bf17aed1de7a
+WECHAT_UNIVERSAL_LINK_HOST = h5.qiekj.com

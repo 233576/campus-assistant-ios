@@ -85,6 +85,12 @@ command -v xcodebuild
 xcodegen --version
 command -v xcodegen
 
+log "Prepare WeChat native pay configuration"
+bash scripts/ci/configure-wechat.sh
+
+log "Download official WeChat OpenSDK"
+bash scripts/ci/download-wechat-sdk.sh
+
 log "Remove stale build and package outputs"
 rm -rf "$BUILD_DIR" "$PACKAGE_DIR" "$VERIFY_DIR"
 rm -f "$IPA_NAME" "$LISTING_PATH"
