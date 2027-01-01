@@ -4,6 +4,7 @@
 
 - 使用微信官方 OpenSDK 2.1.1（CI 从腾讯官方地址下载，并校验 SHA-256）。
 - `WashingPaySheet` 识别 App 支付参数后，通过 `WeChatPayManager` 发送 `PayReq`。
+- `WeChatPayManager` 在发送前把实际使用的 AppID 写入 `PayReq.openID`。这里曾漏填，是微信提示“商户传入的appid参数不正确”的直接原因之一。
 - `CampusAssistantApp` 处理 URL Scheme 与 Universal Link 回调；支付结果最终以服务端 `payStatus` / 查单为准，不把客户端 `errCode == 0` 当作到账。
 - 仓库默认配置：
   - `WECHAT_APP_ID = wxfe32bf17aed1de7a`
@@ -73,3 +74,11 @@
 | `WECHAT_UNIVERSAL_LINK_HOST` | Universal Link 的域名（不含协议与路径） | 否 |
 
 两者要么同时设置，要么都不设置以使用仓库默认值；CI 不会把它们写进构建日志。
+
+## 已完成的构建验证
+
+- GitHub Actions run `53151044953`（commit `344a92594b93018dcb3a85740fff7cd469d3a785`）构建成功。
+- Swift 编译通过，OpenSDK 2.1.1 从腾讯官方地址下载并通过 SHA-256 校验；没有影响支付链路的编译警告。
+- 产物 `CampusAssistant-unsigned.ipa` 大小 1,358,661 字节，SHA-256 为 `4971d1b4bd61d26c548998e674a192231971d247896fd04070a4d67ff5d0e84e`。
+- 解包核对：`Payload/CampusAssistant.app` 结构正确，arm64 真机架构，最低 iOS 16.0，无 `_CodeSignature` 与描述文件；`Info.plist` 中 `WeChatAppID=wxfe32bf17aed1de7a`、`WeChatUniversalLink=https://h5.qiekj.com/`、URL Scheme 也正确展开。
+- 尚未在真机带微信的环境下验证 `PayReq` 拉起与到账；上面列出的微信开放平台登记、签名与 AASA 仍是“稳定日用”的前置条件。
