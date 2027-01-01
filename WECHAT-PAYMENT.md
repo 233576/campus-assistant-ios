@@ -77,8 +77,8 @@
 
 ## 已完成的构建验证
 
-- GitHub Actions run `53151044953`（commit `344a92594b93018dcb3a85740fff7cd469d3a785`）构建成功。
+- GitHub Actions run `53153483647`（commit `55498ac741a56ad6f6cc2f9f29c2e5556feb06cb`，attempt 2）构建成功；该提交已移除误写入 `PayReq.openID` 的 `AppID`。
 - Swift 编译通过，OpenSDK 2.1.1 从腾讯官方地址下载并通过 SHA-256 校验；没有影响支付链路的编译警告。
-- 产物 `CampusAssistant-unsigned.ipa` 大小 1,358,661 字节，SHA-256 为 `4971d1b4bd61d26c548998e674a192231971d247896fd04070a4d67ff5d0e84e`。
+- 产物 `CampusAssistant-unsigned.ipa` 大小 1,358,505 字节，SHA-256 为 `e8ef16a018e20097c6eb0d599e1f40c4c44909789949d2644368bfd23b8156e8`。
 - 解包核对：`Payload/CampusAssistant.app` 结构正确，arm64 真机架构，最低 iOS 16.0，无 `_CodeSignature` 与描述文件；`Info.plist` 中 `WeChatAppID=wxfe32bf17aed1de7a`、`WeChatUniversalLink=https://h5.qiekj.com/`、URL Scheme 也正确展开。
 - 尚未在真机带微信的环境下验证 `PayReq` 拉起与到账；上面列出的微信开放平台登记、签名与 AASA 仍是“稳定日用”的前置条件。
