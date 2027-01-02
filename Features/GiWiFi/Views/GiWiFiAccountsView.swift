@@ -47,6 +47,7 @@ struct GiWiFiAccountsView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .appFormBackground()
             .navigationTitle("账号管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -181,6 +182,7 @@ struct GiWiFiAccountEditorView: View {
                     Text("备注名只是给自己看的，认证时用的是上面的账号。")
                 }
             }
+            .appFormBackground()
             .navigationTitle(isNew ? "添加账号" : "编辑账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

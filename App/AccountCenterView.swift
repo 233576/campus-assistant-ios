@@ -17,125 +17,33 @@ struct AccountCenterView: View {
 
     private var giWiFiStateColor: Color {
         switch giWiFiStore.state {
-        case .online: return .green
-        case .checking, .connecting: return Color.accentColor
-        case .failed: return .red
-        case .offline, .idle: return .secondary
+        case .online: return AppPalette.green
+        case .checking, .connecting: return AppPalette.accentBlue
+        case .failed: return AppPalette.red
+        case .offline, .idle: return Color.secondary
         }
     }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Label {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("账号中心")
-                                .font(.headline)
-                            Text("统一查看和退出两个模块的本机会话；后端凭证仍由各自模块独立保存。")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(.tint)
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    headerSection
+                    washingSection
+                    giWiFiSection
+                    allSessionsSection
                 }
-
-                Section("洗衣机") {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: washingStore.loggedIn ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(washingStore.loggedIn ? .green : .secondary)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(washingStore.loggedIn ? "已登录" : "未登录")
-                                .font(.headline)
-                            if washingStore.loggedIn {
-                                Text("手机号 \(washingStore.phoneText)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                if let user = washingStore.user {
-                                    Text("账号余额 ¥ \(user.balanceText.isEmpty ? "—" : user.balanceText)")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                            } else {
-                                Text("在洗衣机页使用短信验证码登录后，这里会显示当前会话。")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-
-                    Button {
-                        selectedTab = .washingMachine
-                    } label: {
-                        Label("进入洗衣机", systemImage: "arrow.right.circle")
-                    }
-
-                    if washingStore.loggedIn {
-                        Button(role: .destructive) {
-                            confirmWashingLogout = true
-                        } label: {
-                            Label("退出会话", systemImage: "rectangle.portrait.and.arrow.right")
-                        }
-                    }
-                }
-
-                Section("校园网") {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: giWiFiStore.state == .online ? "wifi" : "wifi.slash")
-                            .font(.title3)
-                            .foregroundStyle(giWiFiStateColor)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(giWiFiStore.currentAccountName)
-                                .font(.headline)
-                            Text("状态：\(giWiFiStore.state.title)")
-                                .font(.subheadline)
-                                .foregroundStyle(giWiFiStateColor)
-                            if !giWiFiStore.detail.isEmpty {
-                                Text(giWiFiStore.detail)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text("已保存 \(giWiFiStore.accounts.count) 个账号 · 设备档案 \(giWiFiStore.currentProfile.name)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Button {
-                        selectedTab = .giWiFi
-                    } label: {
-                        Label("进入校园网", systemImage: "arrow.right.circle")
-                    }
-
-                    if giWiFiHasSession {
-                        Button(role: .destructive) {
-                            confirmGiWiFiLogout = true
-                        } label: {
-                            Label("退出当前", systemImage: "rectangle.portrait.and.arrow.right")
-                        }
-                    }
-                }
-
-                Section {
-                    Button(role: .destructive) {
-                        confirmAllLogout = true
-                    } label: {
-                        Label("退出全部账号", systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                    .disabled(!washingStore.loggedIn && !giWiFiHasSession)
-                } header: {
-                    Text("所有会话")
-                } footer: {
-                    Text("统一退出只清除两个模块在本机的登录态与密钥，不会删除账号配置、订单、日志，也不会调用校园网网关下线接口。洗衣机会话和校园网账号相互独立，不共享 Token。")
-                }
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+                .padding(.bottom, 120)
             }
-            .listStyle(.insetGrouped)
+            .background {
+                AppBackground()
+            }
+            .scrollIndicators(.hidden)
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .confirmationDialog("退出洗衣机会话？", isPresented: $confirmWashingLogout, titleVisibility: .visible) {
                 Button("退出洗衣机会话", role: .destructive) {
                     washingStore.logout()
@@ -163,6 +71,168 @@ struct AccountCenterView: View {
             } message: {
                 Text("会清除两个模块在本机保存的登录态和密码；账号列表、设置、订单与日志仍会保留。")
             }
+        }
+    }
+
+    private var headerSection: some View {
+        HStack(spacing: 14) {
+            AppIconBadge(systemName: "person.fill", tint: AppPalette.accent, size: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("账号中心")
+                    .font(.headline)
+                Text("统一查看和退出两个模块的本机会话；后端凭证仍由各自模块独立保存。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(cornerRadius: 26, padding: 18)
+    }
+
+    private var washingSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AppSectionTitle(title: "洗衣机")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    AppIconBadge(
+                        systemName: washingStore.loggedIn ? "washer.fill" : "washer",
+                        tint: washingStore.loggedIn ? AppPalette.accent : Color.secondary,
+                        size: 44
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(washingStore.loggedIn ? "已登录" : "未登录")
+                            .font(.headline)
+                        if washingStore.loggedIn {
+                            Text("手机号 \(washingStore.phoneText)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            if let user = washingStore.user {
+                                Text("账号余额 \(user.balanceText)")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                            }
+                        } else {
+                            Text("在洗衣机页使用短信验证码登录后，这里会显示当前会话。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        selectedTab = .washingMachine
+                    } label: {
+                        Label("进入洗衣机", systemImage: "arrow.right.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 46))
+
+                    if washingStore.loggedIn {
+                        Button(role: .destructive) {
+                            confirmWashingLogout = true
+                        } label: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                        }
+                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.red, size: 46))
+                        .accessibilityLabel("退出洗衣机会话")
+                    }
+                }
+            }
+            .glassCard(cornerRadius: 26, padding: 18)
+        }
+    }
+
+    private var giWiFiSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AppSectionTitle(title: "校园网")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    AppIconBadge(
+                        systemName: giWiFiStore.state == .online ? "wifi" : "wifi.slash",
+                        tint: giWiFiStateColor,
+                        size: 44
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(giWiFiStore.currentAccountName)
+                            .font(.headline)
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(giWiFiStateColor)
+                                .frame(width: 7, height: 7)
+                            Text("状态：\(giWiFiStore.state.title)")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(giWiFiStateColor)
+                        }
+                        if !giWiFiStore.detail.isEmpty {
+                            Text(giWiFiStore.detail)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text("已保存 \(giWiFiStore.accounts.count) 个账号 · 设备档案 \(giWiFiStore.currentProfile.name)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        selectedTab = .giWiFi
+                    } label: {
+                        Label("进入校园网", systemImage: "arrow.right.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 46))
+
+                    if giWiFiHasSession {
+                        Button(role: .destructive) {
+                            confirmGiWiFiLogout = true
+                        } label: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                        }
+                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.red, size: 46))
+                        .accessibilityLabel("退出校园网当前账号")
+                    }
+                }
+            }
+            .glassCard(cornerRadius: 26, padding: 18)
+        }
+    }
+
+    private var allSessionsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AppSectionTitle(title: "所有会话")
+            VStack(alignment: .leading, spacing: 12) {
+                let canLogout = washingStore.loggedIn || giWiFiHasSession
+                Button {
+                    confirmAllLogout = true
+                } label: {
+                    Label("退出全部账号", systemImage: "rectangle.portrait.and.arrow.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppPalette.red)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Color.white.opacity(0.42), in: Capsule())
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(AppPalette.red.opacity(0.24), lineWidth: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+                .disabled(!canLogout)
+                .opacity(canLogout ? 1 : 0.45)
+
+                Text("统一退出只清除两个模块在本机的登录态与密钥，不会删除账号配置、订单、日志，也不会调用校园网网关下线接口。洗衣机会话和校园网账号相互独立，不共享 Token。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .glassCard(cornerRadius: 24, padding: 16)
         }
     }
 }

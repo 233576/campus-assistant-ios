@@ -28,6 +28,7 @@ struct GiWiFiSettingsView: View {
                 customProfileSection
                 aboutSection
             }
+            .appFormBackground()
             .navigationTitle("校园网设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

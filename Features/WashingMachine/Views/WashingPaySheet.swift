@@ -83,6 +83,7 @@ struct WashingPaySheet: View {
                 infoSection
                 actionSection
             }
+            .appFormBackground()
             .navigationTitle(PGProtocol.payTitle(payType))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -627,6 +628,7 @@ private struct WashingWeChatLinkView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .appFormBackground()
             .navigationTitle("微信支付链接")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

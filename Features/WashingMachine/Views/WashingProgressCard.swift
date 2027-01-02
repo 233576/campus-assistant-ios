@@ -11,7 +11,8 @@ struct WashingProgressCard: View {
 
     private var remaining: TimeInterval { order.remaining(now: now) }
     private var isDone: Bool { remaining <= 0 }
-    private var tint: Color { isDone ? .green : Color.accentColor }
+    private var tint: Color { isDone ? AppPalette.green : AppPalette.accentBlue }
+    private var fraction: Double { min(max(order.progress(now: now), 0), 1) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -34,10 +35,8 @@ struct WashingProgressCard: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Image(systemName: isDone ? "checkmark.circle.fill" : "drop.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(tint)
+            HStack(spacing: 12) {
+                AppIconBadge(systemName: isDone ? "checkmark" : "drop.fill", tint: tint, size: 46)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(isDone ? "洗好了" : "正在洗涤")
                         .font(.headline)
@@ -48,15 +47,18 @@ struct WashingProgressCard: View {
                 }
                 Spacer(minLength: 8)
                 Text("\(order.minutes) 分钟")
-                    .font(.caption)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.52), in: Capsule())
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(order.remainingText(now: now))
-                    .font(.system(size: 42, weight: .semibold, design: .rounded))
+                    .font(.system(size: 42, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(isDone ? .green : .primary)
+                    .foregroundStyle(isDone ? AppPalette.green : Color.primary)
                 Text(isDone ? "已完成" : "后洗好")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -66,8 +68,23 @@ struct WashingProgressCard: View {
                     .foregroundStyle(.secondary)
             }
 
-            ProgressView(value: min(max(order.progress(now: now), 0), 1))
-                .tint(tint)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.58))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [tint.opacity(0.72), tint],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: max(8, geometry.size.width * fraction))
+                }
+            }
+            .frame(height: 8)
+            .animation(.easeInOut(duration: 0.45), value: fraction)
 
             HStack(spacing: 6) {
                 Label(order.createTime.isEmpty ? "—" : "开始于 \(order.createTime)", systemImage: "clock")

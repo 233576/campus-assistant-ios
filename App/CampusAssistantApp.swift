@@ -14,6 +14,8 @@ struct CampusAssistantApp: App {
                 .environmentObject(washingStore)
                 .environmentObject(giWiFiStore)
                 .environmentObject(weChatPay)
+                .preferredColorScheme(.light)
+                .tint(AppPalette.accent)
                 .onAppear {
                     washingStore.restore()
                     giWiFiStore.restore()

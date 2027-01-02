@@ -27,6 +27,7 @@ struct PlaceholderFeatureView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .appFormBackground()
         .navigationTitle(title)
     }
 }

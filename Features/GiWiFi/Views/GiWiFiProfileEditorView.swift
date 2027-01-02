@@ -82,6 +82,7 @@ struct GiWiFiProfileEditorView: View {
                     }
                 }
             }
+            .appFormBackground()
             .navigationTitle(isNew ? "新建设备档案" : "编辑设备档案")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

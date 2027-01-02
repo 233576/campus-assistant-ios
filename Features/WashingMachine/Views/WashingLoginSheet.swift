@@ -94,6 +94,7 @@ struct WashingLoginSheet: View {
                          : "也可在电脑端或手机端抓包中查看小程序请求的 `token=` 表单字段。")
                 }
             }
+            .appFormBackground()
             .navigationTitle("登录洗衣机账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

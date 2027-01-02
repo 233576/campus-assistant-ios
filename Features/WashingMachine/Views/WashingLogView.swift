@@ -26,6 +26,7 @@ struct WashingLogView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .appFormBackground()
         .navigationTitle("洗衣机日志")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

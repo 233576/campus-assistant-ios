@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 洗衣主页：账号 → 待支付/进度 → 机器码 → 设备与套餐 → 最近用过。
+/// 洗衣主页：账号 → 待支付 → 洗涤进度 → 机器码 → 当前设备/洗涤模式 → 最近用过。
 struct LaundryView: View {
     @EnvironmentObject private var store: WashingMachineStore
 
@@ -13,35 +13,38 @@ struct LaundryView: View {
     @State private var confirming: PGSku?
 
     var body: some View {
-        List {
-            accountSection
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                accountCard
 
-            if let running = store.runningOrder {
-                Section("洗涤进度") {
-                    WashingProgressCard(order: running, now: store.now, alert: store.activeAlert)
+                if let pending = store.pending {
+                    PendingPaymentCard(pending: pending) {
+                        showingPay = true
+                    }
                 }
-            } else if let paid = store.latestPaidOrder,
-                      let end = paid.endsAt,
-                      end.timeIntervalSince(store.now) > -300 {
-                Section("洗涤进度") {
-                    WashingProgressCard(order: paid, now: store.now, alert: store.activeAlert)
+
+                if let order = progressOrder {
+                    progressSection(order)
+                }
+
+                machineCodeSection
+                deviceSection
+
+                if !store.recentDevices.isEmpty {
+                    recentSection
                 }
             }
-
-            machineCodeSection
-            deviceSection
-
-            if let pending = store.pending {
-                pendingSection(pending)
-            }
-
-            if !store.recentDevices.isEmpty {
-                recentSection
-            }
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .padding(.bottom, 120)
         }
-        .listStyle(.insetGrouped)
+        .background {
+            AppBackground()
+        }
+        .scrollIndicators(.hidden)
         .navigationTitle("洗衣机")
         .navigationBarTitleDisplayMode(.large)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .refreshable {
             await store.refreshAll()
         }
@@ -110,109 +113,211 @@ struct LaundryView: View {
         }
     }
 
-    // MARK: - 账号
+    private var progressOrder: PGOrder? {
+        if let running = store.runningOrder { return running }
+        if let paid = store.latestPaidOrder,
+           let end = paid.endsAt,
+           end.timeIntervalSince(store.now) > -300 {
+            return paid
+        }
+        return nil
+    }
 
-    private var accountSection: some View {
-        Section("账号") {
+    // MARK: - 账号卡
+
+    private var accountCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if store.loggedIn {
+                loggedInAccount
+            } else {
+                loggedOutAccount
+            }
+        }
+        .glassCard(cornerRadius: 28, padding: 18)
+    }
+
+    private var loggedInAccount: some View {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Image(systemName: store.loggedIn ? "person.crop.circle.fill" : "person.crop.circle.badge.questionmark")
-                    .font(.title2)
-                    .foregroundStyle(.tint)
+                AppIconBadge(systemName: "person.fill", tint: AppPalette.accent, size: 48)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(store.loggedIn ? store.phoneText : "未登录")
+                    Text("我的洗衣账户")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(store.phoneText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+                Spacer(minLength: 8)
+                Button(role: .destructive) {
+                    store.logout()
+                } label: {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                }
+                .buttonStyle(GlassIconButtonStyle(tint: .secondary, size: 38))
+                .accessibilityLabel("退出洗衣机账号")
+            }
+
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("账户余额")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(store.user?.balanceText ?? "—")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text("店铺余额 \(store.shopBalanceText)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if store.user?.hasVip == true {
+                            Text("会员")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(AppPalette.amber)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(AppPalette.amber.opacity(0.14), in: Capsule())
+                        }
+                    }
+                }
+                Spacer(minLength: 8)
+                Button {
+                    showingRecharge = true
+                } label: {
+                    Label("充值", systemImage: "plus.circle.fill")
+                }
+                .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, height: 42, horizontalPadding: 16))
+                .accessibilityLabel("充值")
+            }
+        }
+    }
+
+    private var loggedOutAccount: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                AppIconBadge(systemName: "person.fill", tint: AppPalette.accent, size: 50)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("登录校园洗衣")
                         .font(.headline)
-                    Text(store.loggedIn
-                         ? "余额 \(store.user?.balanceText ?? "—") · 店铺 \(store.shopBalanceText)\(store.user?.hasVip == true ? " · 会员" : "")"
-                         : "手机号 + 验证码，10 秒登录")
+                    Text("手机号 + 验证码，10 秒开启自助洗衣")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-
-            if store.loggedIn {
-                HStack(spacing: 12) {
-                    Button {
-                        showingRecharge = true
-                    } label: {
-                        Label("充值", systemImage: "yensign.circle")
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button(role: .destructive) {
-                        store.logout()
-                    } label: {
-                        Label("退出", systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                    .buttonStyle(.bordered)
+            Button {
+                showingLogin = true
+            } label: {
+                HStack(spacing: 8) {
+                    Text("手机号登录")
+                    Image(systemName: "arrow.right.circle.fill")
                 }
-            } else {
-                Button {
-                    showingLogin = true
-                } label: {
-                    Label("登录", systemImage: "person.crop.circle")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
             }
+            .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 50))
+        }
+    }
+
+    // MARK: - 洗涤进度
+
+    private func progressSection(_ order: PGOrder) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AppSectionTitle(title: "洗涤进度")
+            WashingProgressCard(order: order, now: store.now, alert: store.activeAlert)
+                .glassCard(cornerRadius: 26, padding: 18)
         }
     }
 
     // MARK: - 机器码
 
     private var machineCodeSection: some View {
-        Section {
-            HStack(spacing: 10) {
-                TextField("扫码得到的码，或直接粘贴", text: $code)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                AppSectionTitle(title: "机器码")
+                if !store.loggedIn {
+                    Label("先登录", systemImage: "lock.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppPalette.orange)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("扫码得到的码，或直接粘贴", text: $code)
+                        .textFieldStyle(.plain)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.subheadline)
+                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                    Button {
+                        scanTapped()
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                    }
+                    .buttonStyle(GlassIconButtonStyle(tint: AppPalette.accent, size: 38))
+                    .accessibilityLabel("扫码识别洗衣机")
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 7)
+                .frame(minHeight: 54)
+                .background(
+                    Color.white.opacity(0.5),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.75), lineWidth: 1)
+                }
 
                 Button {
-                    if store.loggedIn {
-                        showingScan = true
-                    } else {
-                        store.errorMessage = nil
-                        showingLogin = true
-                    }
+                    queryTapped()
                 } label: {
-                    Label("扫码", systemImage: "qrcode.viewfinder")
-                }
-                .buttonStyle(.bordered)
-            }
-
-            Button {
-                if store.loggedIn {
-                    let target = code
-                    Task { _ = await store.resolve(code: target) }
-                } else {
-                    store.errorMessage = nil
-                    showingLogin = true
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    if store.isBusy {
-                        ProgressView()
+                    HStack(spacing: 8) {
+                        if store.isBusy {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        Text(store.isBusy ? store.busyText : (store.loggedIn ? "查询这台洗衣机" : "登录后查询"))
                     }
-                    Text(store.isBusy ? store.busyText : (store.loggedIn ? "查询这台洗衣机" : "登录后查询"))
-                        .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity)
                 }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(store.isBusy || code.trimmingCharacters(in: .whitespaces).isEmpty)
-        } header: {
-            HStack {
-                Text("机器码")
+                .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 50))
+                .disabled(store.isBusy || code.trimmingCharacters(in: .whitespaces).isEmpty)
+                .opacity(store.isBusy || code.trimmingCharacters(in: .whitespaces).isEmpty ? 0.55 : 1)
+
                 if !store.loggedIn {
-                    Spacer()
-                    Label("先登录", systemImage: "lock")
+                    Label("未登录时扫码接口会返回「版本过低」，请先完成手机号登录。", systemImage: "info.circle")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-        } footer: {
-            if !store.loggedIn {
-                Text("扫码接口必须带登录凭证，未登录时服务端会回「版本过低」，其实是没登录。")
-            }
+            .glassCard(cornerRadius: 24, padding: 16)
+        }
+    }
+
+    private func scanTapped() {
+        if store.loggedIn {
+            showingScan = true
+        } else {
+            store.errorMessage = nil
+            showingLogin = true
+        }
+    }
+
+    private func queryTapped() {
+        if store.loggedIn {
+            let target = code
+            Task { _ = await store.resolve(code: target) }
+        } else {
+            store.errorMessage = nil
+            showingLogin = true
         }
     }
 
@@ -221,168 +326,309 @@ struct LaundryView: View {
     @ViewBuilder
     private var deviceSection: some View {
         if let device = store.device {
-            Section("当前设备") {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "washer.fill")
-                            .font(.title2)
-                            .foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(device.name)
-                                .font(.headline)
-                            Text(device.subtitle.isEmpty ? "洗衣机" : device.subtitle)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if !device.serviceTelephone.isEmpty {
-                            Button {
-                                if let url = URL(string: "tel://\(device.serviceTelephone)") {
-                                    UIApplication.shared.open(url)
-                                }
-                            } label: {
-                                Label("联系商家", systemImage: "phone")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 12) {
+                AppSectionTitle(title: "当前设备")
 
-                    Divider()
+                VStack(alignment: .leading, spacing: 16) {
+                    deviceHeader(device)
 
                     if device.hasDeviceError {
-                        Label {
-                            Text("设备异常：\(device.deviceErrorText)")
-                        } icon: {
+                        HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(AppPalette.orange)
+                            Text("设备异常：\(device.deviceErrorText)")
+                                .font(.footnote.weight(.medium))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.subheadline)
-                        .foregroundStyle(.orange)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AppPalette.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
 
                     if !device.announcementContent.isEmpty {
-                        Label {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "megaphone.fill")
+                                .foregroundStyle(AppPalette.accent)
                             Text(device.announcementContent)
-                        } icon: {
-                            Image(systemName: "megaphone")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
 
                     if store.skus.isEmpty {
                         Text("这台机器暂时没有可选套餐")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 6)
                     } else {
-                        ForEach(Array(store.skus.enumerated()), id: \.element.id) { index, sku in
-                            if index > 0 { Divider() }
-                            Button {
-                                confirming = sku
-                            } label: {
-                                HStack(spacing: 10) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(sku.name.isEmpty ? "标准洗" : sku.name)
-                                            .font(.headline)
-                                        if !sku.feature.isEmpty {
-                                            Text(sku.feature)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    Text(sku.priceText)
-                                        .font(.headline)
-                                        .foregroundStyle(.tint)
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
+                        VStack(spacing: 10) {
+                            ForEach(Array(store.skus.enumerated()), id: \.element.id) { index, sku in
+                                modeRow(sku, index: index)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
+                .glassCard(cornerRadius: 26, padding: 16)
             }
         } else {
-            Section("当前设备") {
-                Label {
-                    VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 12) {
+                AppSectionTitle(title: "当前设备")
+                HStack(alignment: .top, spacing: 14) {
+                    AppIconBadge(systemName: "washer.fill", tint: AppPalette.accentBlue, size: 50)
+                    VStack(alignment: .leading, spacing: 5) {
                         Text("还没有选洗衣机")
                             .font(.headline)
                         Text("扫一下洗衣机身上的二维码，或者直接输入机器码；也可以在下面「最近用过」里点一台。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                } icon: {
-                    Image(systemName: "washer")
-                        .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassCard(cornerRadius: 26, padding: 18)
             }
         }
     }
 
-    // MARK: - 待支付
-
-    private func pendingSection(_ pending: WashingPendingPayment) -> some View {
-        Section("待支付") {
-            HStack(spacing: 12) {
-                Image(systemName: "clock.badge.exclamationmark.fill")
-                    .font(.title2)
-                    .foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("有 1 笔待支付")
-                        .font(.headline)
-                    Text(pending.machineName.isEmpty ? pending.orderId : pending.machineName)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("\(PGProtocol.payTitle(pending.payType)) · ¥\(pending.price.isEmpty ? "0.00" : pending.price)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+    private func deviceHeader(_ device: PGDeviceDetail) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            AppIconBadge(systemName: "washer.fill", tint: AppPalette.accentBlue, size: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(device.name.isEmpty ? "洗衣机" : device.name)
+                    .font(.headline)
+                    .lineLimit(2)
+                Text(device.subtitle.isEmpty ? "洗衣机" : device.subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if !device.serviceTelephone.isEmpty {
+                Button {
+                    if let url = URL(string: "tel://\(device.serviceTelephone)") {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Image(systemName: "phone.fill")
                 }
-                Spacer()
-                Button("去支付") {
-                    showingPay = true
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .buttonStyle(GlassIconButtonStyle(tint: AppPalette.accent, size: 38))
+                .accessibilityLabel("联系商家")
             }
         }
+    }
+
+    private func modeRow(_ sku: PGSku, index: Int) -> some View {
+        let displayName = sku.name.isEmpty ? "标准洗" : sku.name
+        let style = washModeStyle(for: displayName, index: index)
+        return Button {
+            confirming = sku
+        } label: {
+            HStack(spacing: 12) {
+                AppIconBadge(systemName: style.icon, tint: style.color, size: 44)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(displayName)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    if !sku.feature.isEmpty {
+                        Text(sku.feature)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Text(sku.priceText)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(style.color)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(style.color.opacity(0.12), in: Capsule())
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(style.color.opacity(0.18), lineWidth: 1)
+                        }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.secondary.opacity(0.45))
+            }
+            .padding(12)
+            .background(
+                Color.white.opacity(0.42),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.7), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 最近用过
 
     private var recentSection: some View {
-        Section("最近用过") {
-            ForEach(store.recentDevices) { item in
-                Button {
-                    Task { await store.selectDevice(goodsId: item.goodsId) }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "washer")
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.name.isEmpty ? "洗衣机" : item.name)
-                                .font(.subheadline)
-                                .lineLimit(1)
-                            Text(item.orgName.isEmpty ? item.statusText : item.orgName)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+        VStack(alignment: .leading, spacing: 12) {
+            AppSectionTitle(title: "最近用过")
+            VStack(spacing: 0) {
+                ForEach(store.recentDevices) { item in
+                    Button {
+                        Task { await store.selectDevice(goodsId: item.goodsId) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            AppIconBadge(systemName: "washer.fill", tint: AppPalette.accentBlue, size: 36)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.name.isEmpty ? "洗衣机" : item.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(item.orgName.isEmpty ? item.statusText : item.orgName)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            if store.device?.goodsId == item.goodsId {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(AppPalette.accent)
+                                    .accessibilityLabel("当前设备")
+                            } else {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color.secondary.opacity(0.45))
+                            }
                         }
-                        Spacer()
-                        if store.device?.goodsId == item.goodsId {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.tint)
-                                .accessibilityLabel("当前设备")
-                        }
+                        .padding(.vertical, 9)
+                        .padding(.horizontal, 6)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .glassCard(cornerRadius: 22, padding: 10, fillOpacity: 0.28)
         }
     }
+}
+
+// MARK: - 待支付卡片
+
+private struct PendingPaymentCard: View {
+    let pending: WashingPendingPayment
+    let onPay: () -> Void
+
+    @State private var pulse = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                AppIconBadge(systemName: "clock.badge.exclamationmark.fill", tint: AppPalette.orange, size: 46)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("有 1 笔待支付")
+                        .font(.headline)
+                    Text(pending.machineName.isEmpty ? pending.orderId : pending.machineName)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    HStack(spacing: 6) {
+                        Text(PGProtocol.payTitle(pending.payType))
+                        Text("·")
+                        Text("¥\(pending.price.isEmpty ? "0.00" : pending.price)")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppPalette.orange)
+                }
+                Spacer(minLength: 8)
+            }
+
+            Button(action: onPay) {
+                Label("继续支付", systemImage: "creditcard.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(CapsuleButtonStyle(tint: AppPalette.orange, fillsWidth: true, height: 46))
+        }
+        .padding(16)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            ZStack {
+                shape.fill(Material.ultraThinMaterial)
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.56),
+                            Color(red: 1.0, green: 0.90, blue: 0.74).opacity(0.62)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            }
+            .compositingGroup()
+            .shadow(
+                color: AppPalette.orange.opacity(pulse ? 0.24 : 0.10),
+                radius: pulse ? 18 : 10,
+                x: 0,
+                y: 6
+            )
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.95),
+                            AppPalette.orange.opacity(0.38)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        }
+        .scaleEffect(pulse ? 1.01 : 1.0)
+        .animation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true), value: pulse)
+        .onAppear {
+            pulse = true
+        }
+    }
+}
+
+// MARK: - 洗涤模式图标
+
+private struct WashModeStyle {
+    let icon: String
+    let color: Color
+}
+
+private func washModeStyle(for name: String, index: Int) -> WashModeStyle {
+    if name.contains("大物") || name.contains("被") || name.contains("床") {
+        return WashModeStyle(icon: "tshirt.fill", color: AppPalette.blue)
+    }
+    if name.contains("快") || name.contains("速") || name.contains("单脱") {
+        return WashModeStyle(icon: "bolt.fill", color: AppPalette.amber)
+    }
+    if name.contains("烘") || name.contains("干") {
+        return WashModeStyle(icon: "flame.fill", color: AppPalette.orange)
+    }
+    if name.contains("柔") || name.contains("羊毛") || name.contains("精") {
+        return WashModeStyle(icon: "sparkles", color: AppPalette.violet)
+    }
+    if name.contains("标准") || name.contains("日常") {
+        return WashModeStyle(icon: "washer.fill", color: AppPalette.accent)
+    }
+
+    let palette: [(String, Color)] = [
+        ("drop.fill", AppPalette.accentBlue),
+        ("tshirt.fill", AppPalette.blue),
+        ("sparkles", AppPalette.violet),
+        ("leaf.fill", AppPalette.green),
+        ("washer.fill", AppPalette.accent),
+        ("bolt.fill", AppPalette.amber)
+    ]
+    let item = palette[index % palette.count]
+    return WashModeStyle(icon: item.0, color: item.1)
 }

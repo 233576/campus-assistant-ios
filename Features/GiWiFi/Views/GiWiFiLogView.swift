@@ -32,6 +32,7 @@ struct GiWiFiLogView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .appFormBackground()
             .navigationTitle("运行日志")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

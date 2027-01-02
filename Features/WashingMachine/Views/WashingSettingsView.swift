@@ -24,6 +24,7 @@ struct WashingSettingsView: View {
             endpointSection
             aboutSection
         }
+        .appFormBackground()
         .navigationTitle("洗衣机设置")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingLogin) {

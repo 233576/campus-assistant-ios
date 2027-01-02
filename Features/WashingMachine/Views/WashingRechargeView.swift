@@ -72,6 +72,7 @@ struct WashingRechargeView: View {
                     contentSection
                 }
             }
+            .appFormBackground()
             .navigationTitle("账户充值")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

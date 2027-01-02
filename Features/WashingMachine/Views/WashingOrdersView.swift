@@ -70,6 +70,7 @@ struct WashingOrdersView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .appFormBackground()
         .navigationTitle("订单")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
