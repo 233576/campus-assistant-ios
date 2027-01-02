@@ -21,8 +21,10 @@ enum PGProtocol {
     static let payTypeAlipay = 13
     static let payTypeWeChat = 31          // 抓包实证：prePay 用 31 才回真实 prepayParam
     static let payTypeWeChatLegacy = 32    // 旧渠道列表里出现的值，做兼容
-    static let wechatOfficialAppId = WeChatConfiguration.officialCompatibilityAppId
-    static let wechatLegacyMiniAppId = "wxd1eab8ed00ec3c5b"
+    /// 胖乖小程序 AppID（抓自 h5.qiekj.com/skip 的 JSAPI 签名）。
+    /// 微信 prepayParam 里不带 appid，拉起 weixin://wap/pay 时必须补上，
+    /// 否则微信会报「商户传入的 appid 参数不正确」。
+    static let wechatMiniAppId = "wxd1eab8ed00ec3c5b"
 
     static func payTitle(_ payType: Int) -> String {
         switch payType {
@@ -122,19 +124,15 @@ enum PGProtocol {
         return ""
     }
 
-    /// 服务端给的小程序 AppID 不能直接用于移动应用支付；缺失或是旧小程序 AppID 时，
-    /// 改用从官方 Android 客户端核对的移动应用 AppID，供兼容链接尝试。
+    /// JSAPI 支付串缺少 appid 时按胖乖 1.0.22 的兼容逻辑补上小程序 AppID。
+    /// 服务端已经给出的 appid 原样保留，不替换成别的移动应用 AppID。
     static func effectiveWechatAppId(_ detected: String) -> String {
         let value = detected.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.isEmpty || value.lowercased() == wechatLegacyMiniAppId.lowercased() {
-            return wechatOfficialAppId
-        }
-        return value
+        return value.isEmpty ? wechatMiniAppId : value
     }
 
     static func needsWechatAppIdRepair(_ fields: [String: String]) -> Bool {
-        let raw = firstValue(fields, ["appid", "appId", "app_id"])
-        return raw.isEmpty || raw.lowercased() == wechatLegacyMiniAppId.lowercased()
+        firstValue(fields, ["appid", "appId", "app_id"]).isEmpty
     }
 
     private static func wechatWapURL(_ fields: [String: String]) -> URL? {
@@ -146,9 +144,11 @@ enum PGProtocol {
         return URL(string: "weixin://wap/pay?" + query)
     }
 
-    /// 按胖乖 Android 兼容方案生成 `weixin://wap/pay` 候选（不是 OpenSDK `PayReq`）。
-    /// 服务端原样给出的 `weixin://`/`wxp://` 链接优先保留；否则尝试标准六字段及带
-    /// partnerid / signType 的候选。JSAPI 参数的签名仍可能被微信拒绝。
+    /// 按胖乖 1.0.21/1.0.22 的实现生成 `weixin://wap/pay` 候选（不是 OpenSDK `PayReq`）。
+    /// 服务端原样给出的 `weixin://`/`wxp://` 链接优先保留；否则依次尝试：
+    /// 1) 带 signType 的 JSAPI 形态；2) 不带 signType 的 JSAPI 形态；
+    /// 3) 带 partnerid 和 signType 的 App 支付形态；4) 不带 appid 的兜底形态。
+    /// 缺少 appid 的支付串使用胖乖小程序 AppID；服务端已给出的 appid 原样保留。
     static func wechatSchemes(_ fields: [String: String]) -> [URL] {
         let originalKeys = ["weixinUrl", "weixin_url", "wxpayUrl", "wxpay_url",
                             "weixin", "scheme", "payScheme", "pay_scheme",
@@ -163,7 +163,7 @@ enum PGProtocol {
 
         let package = firstValue(fields, ["package", "packageValue"])
         var prepay = firstValue(fields, ["prepayid", "prepayId", "prepay_id"])
-        if prepay.isEmpty, package.hasPrefix("prepay_id=") {
+        if prepay.isEmpty, package.lowercased().hasPrefix("prepay_id=") {
             prepay = String(package.dropFirst("prepay_id=".count))
         }
         let sign = firstValue(fields, ["sign", "paySign", "pay_sign"])
@@ -175,25 +175,43 @@ enum PGProtocol {
         let partner = firstValue(fields, ["partnerid", "partnerId", "mch_id"])
         let signType = firstValue(fields, ["signType", "sign_type"])
 
-        let standard: [String: String] = [
-            "appid": appid,
-            "noncestr": nonce,
-            "package": package.isEmpty ? "Sign=WXPay" : package,
-            "prepayid": prepay,
-            "timestamp": stamp,
-            "sign": sign
+        let fallbackPackage = package.isEmpty ? "Sign=WXPay" : package
+        let variants: [[String: String]] = [
+            [
+                "appid": appid,
+                "noncestr": nonce,
+                "package": fallbackPackage,
+                "prepayid": prepay,
+                "timestamp": stamp,
+                "sign": sign,
+                "signType": signType
+            ],
+            [
+                "appid": appid,
+                "noncestr": nonce,
+                "package": package,
+                "prepayid": prepay,
+                "timestamp": stamp,
+                "sign": sign
+            ],
+            [
+                "appid": appid,
+                "noncestr": nonce,
+                "package": fallbackPackage,
+                "partnerid": partner,
+                "prepayid": prepay,
+                "timestamp": stamp,
+                "sign": sign,
+                "signType": signType
+            ],
+            [
+                "prepayid": prepay,
+                "package": fallbackPackage,
+                "noncestr": nonce,
+                "timestamp": stamp,
+                "sign": sign
+            ]
         ]
-        var variants: [[String: String]] = [standard]
-        if !partner.isEmpty {
-            var withPartner = standard
-            withPartner["partnerid"] = partner
-            variants.append(withPartner)
-        }
-        if !signType.isEmpty {
-            var withSignType = standard
-            withSignType["signType"] = signType
-            variants.append(withSignType)
-        }
 
         for variant in variants {
             guard let url = wechatWapURL(variant), !result.contains(url) else { continue }
@@ -224,7 +242,7 @@ enum PGProtocol {
     }
 
     /// 支付面板「生成微信支付链接」按钮使用：优先服务端真实 H5/二维码链接，
-    /// 其次用 App/JSAPI 参数生成修正过 AppID 的 `weixin://wap/pay` 兼容链接。
+    /// 其次用 App/JSAPI 参数生成补齐默认小程序 AppID 的 `weixin://wap/pay` 兼容链接。
     /// 返回空串表示当前支付串不含可生成的微信支付链接。
     static func wechatPaymentLink(param: String) -> String {
         let raw = param.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -301,7 +319,7 @@ enum PGProtocol {
                     result.schemes = wap
                     result.isWechatAppParam = true
                     result.note = appIdRepaired
-                        ? "检测到支付串未带微信 AppID（或仍是旧的小程序 AppID），已改用官方安卓 AppID \(wechatOfficialAppId) 生成微信支付链接。若微信仍提示验签失败，请换余额 / 支付宝，或用另一台手机扫码。"
+                        ? "检测到支付串未带微信 AppID，已用胖乖小程序 AppID \(wechatMiniAppId) 生成微信支付链接。若微信仍提示验签失败，请换余额 / 支付宝，或用另一台手机扫码。"
                         : "已生成微信支付链接（weixin://wap/pay）；若微信仍提示验签失败，请换余额 / 支付宝，或用另一台手机扫码。"
                 }
                 if looksLikeWeChatAppParam(fields) { result.isWechatAppParam = true }
@@ -318,7 +336,7 @@ enum PGProtocol {
                     result.schemes.insert(url, at: 0)
                 }
                 if result.web != nil {
-                    result.note = "已拿到微信 H5 支付链接，点击「打开微信支付付款」会优先进入 H5；也可以点「生成微信支付链接」复制备用链接。"
+                    result.note = "已拿到微信 H5 支付链接，支付面板会先尝试可用的微信 App/兼容链接，再打开 H5；也可以点「生成微信支付链接」复制备用链接。"
                 } else if result.isWechatAppParam && result.schemes.isEmpty {
                     result.note = result.qr == nil
                         ? "服务端返回的是微信 App/JSAPI 支付参数。若这不是完整的 App 支付参数，无法直接拉起；请改用支付宝或余额。"

@@ -32,13 +32,14 @@ struct WeChatPayRequest: Equatable {
         let package = pick(["package", "packageValue"])
         let sign = pick(["sign", "paySign", "pay_sign"])
 
+        // 与胖乖 1.0.21 的 WeChatPay.parse 对齐：是否进入 App PayReq 路径只看
+        // partnerId / prepayId / sign；nonceStr 与 timestamp 缺失时由 SDK 调用方兜底。
         guard !partnerId.isEmpty,
               !prepayId.isEmpty,
-              !nonceStr.isEmpty,
-              !sign.isEmpty,
-              let seconds = UInt32(stamp) else {
+              !sign.isEmpty else {
             return nil
         }
+        let seconds = UInt32(stamp) ?? UInt32(Date().timeIntervalSince1970)
 
         self.serverAppId = WeChatConfiguration.isValidAppId(appId) ? appId : nil
         self.partnerId = partnerId

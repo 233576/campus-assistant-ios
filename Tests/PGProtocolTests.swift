@@ -4,7 +4,7 @@ import XCTest
 
 final class PGProtocolTests: XCTestCase {
     private let officialAppId = "wxfe32bf17aed1de7a"
-    private let legacyMiniAppId = "wxd1eab8ed00ec3c5b"
+    private let miniAppId = "wxd1eab8ed00ec3c5b"
     private let weChatAppJSON = """
     {"appid":"wxtest","partnerid":"1900000109","prepayid":"wx201410272009395522657a690389285100","package":"Sign=WXPay","noncestr":"5K8264ILTKCH16CQ2502SI8ZNMTM67VS","timestamp":"1414561699","sign":"TEST_SIGN"}
     """
@@ -45,7 +45,7 @@ final class PGProtocolTests: XCTestCase {
         XCTAssertTrue(result.canOpen)
     }
 
-    func testJSAPIWithoutAppIdOrPartnerIdCanGenerateOfficialAppIdCompatibilityLink() {
+    func testJSAPIWithoutAppIdOrPartnerIdUsesMiniProgramAppIdCompatibilityLink() {
         let result = PGProtocol.handoff(param: weChatJSAPIJSON, payType: PGProtocol.payTypeWeChat)
         XCTAssertTrue(result.isWechatAppParam)
         XCTAssertTrue(result.canOpen)
@@ -53,7 +53,8 @@ final class PGProtocolTests: XCTestCase {
 
         let link = result.schemes.first?.absoluteString ?? ""
         XCTAssertTrue(link.hasPrefix("weixin://wap/pay?"))
-        XCTAssertTrue(link.contains("appid=\(officialAppId)"))
+        XCTAssertTrue(link.contains("appid=\(miniAppId)"))
+        XCTAssertFalse(link.contains(officialAppId))
         XCTAssertTrue(link.contains("prepayid=wx123"))
         XCTAssertTrue(link.contains("package=prepay_id%3Dwx123"))
         XCTAssertTrue(link.contains("sign=TEST_SIGN"))
@@ -67,15 +68,41 @@ final class PGProtocolTests: XCTestCase {
         )
     }
 
-    func testLegacyMiniProgramAppIdIsRepairedOnlyInCompatibilityLink() {
+    func testGivenMiniProgramAppIdIsPreservedInCompatibilityLink() {
         let json = """
-        {"appid":"\(legacyMiniAppId)","nonceStr":"n","package":"prepay_id=wx123","paySign":"TEST_SIGN","signType":"HMAC-SHA256","timeStamp":"1700000000"}
+        {"appid":"\(miniAppId)","nonceStr":"n","package":"prepay_id=wx123","paySign":"TEST_SIGN","signType":"HMAC-SHA256","timeStamp":"1700000000"}
         """
         let result = PGProtocol.handoff(param: json, payType: PGProtocol.payTypeWeChat)
         let link = result.schemes.first?.absoluteString ?? ""
-        XCTAssertTrue(link.contains("appid=\(officialAppId)"))
-        XCTAssertFalse(link.contains(legacyMiniAppId))
-        XCTAssertTrue(result.note.contains("AppID"))
+        XCTAssertTrue(link.contains("appid=\(miniAppId)"))
+        XCTAssertFalse(link.contains(officialAppId))
+    }
+
+    func testWeChatAppParamGeneratesFourWapLinkForms() {
+        let json = """
+        {"appid":"wxtest","partnerid":"1900000109","prepayid":"wx123","package":"Sign=WXPay","noncestr":"n","timestamp":"1700000000","sign":"TEST_SIGN","signType":"MD5"}
+        """
+        let urls = PGProtocol.wechatSchemes(PGProtocol.payFields(json))
+        XCTAssertEqual(urls.count, 4, "应生成 JSAPI、无 signType JSAPI、App 参数、无 appid 四种形态")
+        XCTAssertTrue(urls[0].absoluteString.contains("signType=MD5"))
+        XCTAssertFalse(urls[0].absoluteString.contains("partnerid="))
+        XCTAssertFalse(urls[1].absoluteString.contains("signType="))
+        XCTAssertTrue(urls[2].absoluteString.contains("partnerid=1900000109"))
+        XCTAssertTrue(urls[2].absoluteString.contains("signType=MD5"))
+        XCTAssertFalse(urls[3].absoluteString.contains("appid="))
+    }
+
+    func testWeChatPayRequestOnlyRequiresPartnerPrepayAndSign() {
+        let json = """
+        {"partnerid":"1900000109","prepayid":"wx123","package":"Sign=WXPay","sign":"TEST_SIGN"}
+        """
+        let request = WeChatPayRequest(fields: PGProtocol.payFields(json))
+        XCTAssertNotNil(request)
+        XCTAssertEqual(request?.partnerId, "1900000109")
+        XCTAssertEqual(request?.prepayId, "wx123")
+        XCTAssertEqual(request?.sign, "TEST_SIGN")
+        XCTAssertFalse(request?.nonceStr.isEmpty ?? true)
+        XCTAssertGreaterThan(request?.timeStamp ?? 0, 0)
     }
 
     func testServerH5LinkIsPreferredByGeneratedLinkHelper() {

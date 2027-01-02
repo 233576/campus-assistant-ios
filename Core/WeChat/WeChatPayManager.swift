@@ -45,22 +45,14 @@ final class WeChatPayManager: NSObject, ObservableObject, WXApiDelegate {
         _ = register(appId: config.appId, universalLink: config.universalLink)
     }
 
-    /// 原生支付不可用时的原因；返回 nil 表示可以尝试拉起微信。
+    /// 原生支付不可用时的原因；返回 nil 表示可以尝试把支付请求交给微信。
+    /// 不在这里预检 `WXApi.isWXAppInstalled()`：侧载 / TrollStore 环境可能误报未安装，
+    /// 与胖乖 1.0.16+ 一样直接发送，由 `WXApi.send` 的回调和后续查单决定结果。
     func unavailabilityReason(for request: WeChatPayRequest) -> String? {
-        guard WXApi.isWXAppInstalled() else {
-            return "未安装微信，无法使用微信 App 支付。请安装微信或改用支付宝、余额。"
-        }
-        guard let config = WeChatConfiguration.current else {
-            guard let serverAppId = request.serverAppId else {
-                return "服务端未返回可用的微信移动应用 AppID，且当前构建未配置 WECHAT_APP_ID，无法发起原生微信支付。"
-            }
-            return WeChatConfiguration.isValidAppId(serverAppId)
-                ? nil
-                : "服务端返回的微信 AppID 格式不正确，无法发起原生微信支付。"
-        }
-        if let serverAppId = request.serverAppId, serverAppId != config.appId {
-            // 以服务端支付参数中的 AppID 为准，但这次注册不匹配本包配置的回跳域名。
-            return nil
+        let config = WeChatConfiguration.current
+        let appId = request.serverAppId ?? config?.appId
+        guard let appId, WeChatConfiguration.isValidAppId(appId) else {
+            return "服务端未返回可用的微信 AppID，且当前构建未配置 WECHAT_APP_ID，无法发起原生微信支付。"
         }
         return nil
     }
@@ -82,9 +74,10 @@ final class WeChatPayManager: NSObject, ObservableObject, WXApiDelegate {
             // 回跳可能不能直达本 App，用户需手动返回并点“我付好了，查状态”。
             universalLink = WeChatConfiguration.fallbackUniversalLink
         }
-        guard register(appId: appId, universalLink: universalLink) else {
-            return "微信 OpenSDK 注册失败：请确认微信开放平台已为该 AppID 登记当前 Bundle ID 和 Universal Link。"
-        }
+        // 与胖乖 1.0.21 一致：注册只作为拉起前的准备，不作为是否 call send 的前置门槛。
+        // 侧载环境下 registerApp 也可能因为关联域名未生效而返回 false；仍交给 send，
+        // 由微信客户端和回调决定是否能完成支付，不能因为预检失败就阻断支付。
+        _ = register(appId: appId, universalLink: universalLink)
 
         let req = PayReq()
         // iOS 的 PayReq 没有 appId 字段：AppID 通过上面的 registerApp 绑定；

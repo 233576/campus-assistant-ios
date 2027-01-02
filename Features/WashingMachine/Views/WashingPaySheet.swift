@@ -4,10 +4,10 @@ import WebKit
 
 /// 支付面板：微信 / 支付宝 / 余额，三个渠道都能在同一笔订单上切换（订单号不变）。
 ///
-/// - 微信：拿 `prepayParam`，可能是 `mweb_url`（走应用内网页，网页里会自己唤起微信）、
-///   `code_url`（画二维码）、`weixin://`（直接 open），也可能是 App 支付参数。
-///   完整的 App 支付参数通过官方 OpenSDK 的 `PayReq` 发起；不完整时仍保留换渠道/扫码回退，
-///   并可按胖乖 Android 的兼容做法手动生成/复制 `weixin://wap/pay` 链接（不保证验签成功）。
+/// - 微信：拿 `prepayParam`，可能是 `mweb_url`、`code_url`、`weixin://`，也可能是 App 支付参数。
+///   完整的 App 支付参数通过官方 OpenSDK 的 `PayReq` 发起；没有 App 参数时，按胖乖 1.0.22
+///   的兼容做法生成 `weixin://wap/pay` 候选（JSAPI 参数缺省 appid 时补小程序 AppID），
+///   依次尝试后仍失败再打开 H5。扫码/换渠道始终保留为回退。
 /// - 支付宝：拼 `alipays://platformapi/startapp?appId=20000125&orderSuffix=…`，同时出二维码。
 /// - 余额：`/pay/unify/pay` 当场扣款。
 struct WashingPaySheet: View {
@@ -26,6 +26,8 @@ struct WashingPaySheet: View {
     @State private var generatedWeChatLink: String?
     @State private var showRaw = false
     @State private var showParam = false
+    /// 原生 `PayReq` 已交给微信但被拒绝时，继续使用服务端的兼容链接 / H5 兜底。
+    @State private var pendingNativeFallback: PGProtocol.PayHandoff?
 
     private var current: WashingPendingPayment { store.pending ?? payment }
     private var payType: Int { current.payType }
@@ -125,10 +127,22 @@ struct WashingPaySheet: View {
                 weChatPay.consumeCallback()
                 switch callback {
                 case .success:
+                    pendingNativeFallback = nil
                     Task { await confirmWeChatPayment() }
-                case .cancelled, .failed(_):
+                case .cancelled:
+                    pendingNativeFallback = nil
                     alertMessage = callback.message
+                case .failed(let message):
+                    if let fallback = pendingNativeFallback {
+                        pendingNativeFallback = nil
+                        openFallback(fallback, originalError: message)
+                    } else {
+                        alertMessage = message
+                    }
                 }
+            }
+            .onDisappear {
+                pendingNativeFallback = nil
             }
         }
     }
@@ -396,7 +410,9 @@ struct WashingPaySheet: View {
         let plan = handoff
         if let request = weChatRequest,
            weChatPay.unavailabilityReason(for: request) == nil {
+            pendingNativeFallback = plan
             if let error = weChatPay.send(request) {
+                pendingNativeFallback = nil
                 if plan.web == nil && plan.schemes.isEmpty {
                     alertMessage = error
                     return
@@ -406,19 +422,24 @@ struct WashingPaySheet: View {
                 return
             }
         }
-        // 服务端明确给了微信 H5 时，优先用应用内网页（JSAPI 参数通常不能直接拉起 App）。
-        if isWeChatPayType, let web = plan.web {
-            webPayURL = web
-            showingWebPay = true
-            return
-        }
+        openFallback(plan)
+    }
+
+    /// 与胖乖 1.0.21 的拉起顺序一致：先逐个尝试 weixin://wap/pay 等兼容链接，
+    /// 全部失败后再用 H5 网页兜底。
+    private func openFallback(_ plan: PGProtocol.PayHandoff, originalError: String? = nil) {
         if !plan.schemes.isEmpty {
-            openSchemes(plan.schemes, index: 0)
+            openSchemes(plan.schemes, index: 0,
+                        fallbackWeb: isWeChatPayType ? plan.web : nil)
             return
         }
         if let web = plan.web {
             webPayURL = web
             showingWebPay = true
+            return
+        }
+        if let originalError = originalError, !originalError.isEmpty {
+            alertMessage = originalError
             return
         }
         if plan.isWechatAppParam {
@@ -458,9 +479,15 @@ struct WashingPaySheet: View {
         return nil
     }
 
-    /// 依次尝试服务端原样返回的跳转链接，以及按 Android 兼容方案生成的微信链接。
-    private func openSchemes(_ urls: [URL], index: Int) {
+    /// 依次尝试服务端原样返回的跳转链接，以及按胖乖兼容方案生成的微信链接。
+    /// 微信全部 scheme 都无法打开时，若服务端给了 H5，则打开应用内网页作为最后兜底。
+    private func openSchemes(_ urls: [URL], index: Int, fallbackWeb: URL? = nil) {
         guard index < urls.count else {
+            if let web = fallbackWeb {
+                webPayURL = web
+                showingWebPay = true
+                return
+            }
             UIPasteboard.general.string = current.prepayParam
             if isWeChatPayType {
                 alertMessage = "系统没有接受任何微信支付跳转链接。可以点「生成微信支付链接」复制备用链接，"
@@ -475,7 +502,7 @@ struct WashingPaySheet: View {
         UIApplication.shared.open(url, options: [:]) { ok in
             if !ok {
                 Task { @MainActor in
-                    openSchemes(urls, index: index + 1)
+                    openSchemes(urls, index: index + 1, fallbackWeb: fallbackWeb)
                 }
             }
         }
