@@ -1,8 +1,8 @@
 # 校园助手 iOS
 
-当前仓库已完成洗衣机与校园网（GiWiFi）模块移植、SwiftUI 原生界面改造，并接入微信官方 OpenSDK 的 App 支付能力。XcodeGen 工程、三 Tab 启动界面、未签名 IPA 的 CI 工作流与支付兼容回退均已接入。
+当前仓库已完成洗衣机与校园网（GiWiFi）模块移植、SwiftUI 柔和玻璃界面改版，并接入微信官方 OpenSDK 的 App 支付能力。XcodeGen 工程、三 Tab 启动界面、未签名 IPA 的 CI 工作流与支付兼容回退均已接入。
 
-界面更新：全部页面与控件已改为 SwiftUI 原生 `NavigationStack`、`Form`/`List`、`Section`、`Picker`、`Toggle`、`TextField`、`Button`、`ProgressView` 等系统组件，移除自定义 `AppTheme` 卡片、按钮、输入框和选中胶囊样式；二维码业务组件与 `WKWebView` 容器保留，但外观也改用系统颜色。界面会跟随 iOS 浅色/深色模式与动态字体。
+界面更新：新增 iOS 16 可用的轻拟物视觉层。全局使用浅蓝灰到浅紫灰的渐变背景与极淡光晕/颗粒，卡片采用 `.ultraThinMaterial`、半透明白色渐变、细高光描边和柔和阴影；主操作使用青绿色渐变胶囊按钮，退出等弱操作收为圆形玻璃图标按钮。洗衣机页采用大号余额卡、置顶待支付卡（轻微呼吸阴影）、彩色模式图标与价格标签；校园网页采用大圆环状态仪表盘、主/次操作分层和默认折叠的设备档案（仅显示“机型 · 系统”，点击展开 UA 等原始字段）。各子页面 `Form`/`List` 也统一使用渐变背景，业务逻辑、扫码、网页容器和支付流程未改动。当前视觉主题固定为浅色，以保证磨砂玻璃配色一致。
 
 ## 当前状态
 
@@ -44,7 +44,7 @@ bash scripts/ci/build-unsigned.sh
 
 构建完成后会生成 `CampusAssistant-unsigned.ipa`，以及用于核对的 `ipa-listing.txt`。完整 CI 位于 `.github/workflows/ios-unsigned.yml`。
 
-最新代码验证：微信支付渠道修正构建 run `53238782058` 已通过（commit `1de0a7e41cef94553ec2d89c71464d7a79fc2fcd`，attempt 2），产物 SHA-256 `504e7ecd53f8fb052d0166522e20d78aeecfe8b800b81ab6183e9731b554c764`。该结果证明代码已编译打包，不代表微信受理兼容链接或原生支付已在真机到账；本轮 XCTest 未在 CI 运行。
+最新代码验证：柔和玻璃界面改版构建 run `53244915017` 已通过（commit `29e34a3bbc3eb635f1880e3491f9158827e833af`），产物 SHA-256 `7bd500a4ffd67df23340d1c450e715a8635bb72f740301725f75b4cd95ee9607`。该结果证明代码已编译打包并通过未签名 IPA 结构校验，不代表真机启动、页面交互或微信支付到账已经实测；本轮 XCTest 未在 CI 运行。
 
 微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
 
