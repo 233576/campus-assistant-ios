@@ -64,9 +64,11 @@ bash scripts/ci/build-unsigned.sh
 
 构建完成后会生成 `CampusAssistant-unsigned.ipa`，以及用于核对的 `ipa-listing.txt`。完整 CI 位于 `.github/workflows/ios-unsigned.yml`。
 
-抢课整合构建验证：GitHub Actions run `53256375129` 已通过（commit `cdd465d8334b1ded504c764b2f7b82bba03c4d2b`），产物 SHA-256 `47ad5b0e5a1cd82e3391927e8ba00a4833ae084e98b77dd9429a39bc71723d3d`。发布前本地静态校验 `swift_files=67 parse_error_files=0`；GitHub Actions 的未签名 IPA 结构校验为 PASS（arm64 真机架构、无 `_CodeSignature` 与描述文件）。该结果证明代码已编译打包，不代表真机启动、页面交互或抢课选课已实测；本轮 XCTest 未在 CI 运行。此前弹窗交互改版构建 run `53251930004`（commit `ae6d767e2f38fb469fab7af77b57235c76cbbebf`，SHA-256 `73967d07fc752dd53d1c55d19ed67021c1893073f4b5ef6c40d5779095462984`）也已通过。
+抢课整合构建验证：GitHub Actions run `53256375129` 已通过（commit `cdd465d8334b1ded504c764b2f7b82bba03c4d2b`），产物 SHA-256 `47ad5b0e5a1cd82e3391927e8ba00a4833ae084e98b77dd9429a39bc71723d3d`。发布前本地静态校验 `swift_files=67 parse_error_files=0`；GitHub Actions 的未签名 IPA 结构校验为 PASS（arm64 真机架构、无 `_CodeSignature` 与描述文件）。该结果证明代码已编译打包，不代表真机启动、页面交互或抢课选课已实测；抢课整合当轮尚未在 CI 运行 XCTest，后续已补齐（见下）。此前弹窗交互改版构建 run `53251930004`（commit `ae6d767e2f38fb469fab7af77b57235c76cbbebf`，SHA-256 `73967d07fc752dd53d1c55d19ed67021c1893073f4b5ef6c40d5779095462984`）也已通过。
 
 Live Activity 业务接入构建验证：GitHub Actions run `53288734262` 已通过（commit `cc4a089ffc5fb69692466904044ade69f10e2a4b`），产物 SHA-256 `c52dd297f9ddf02d7c358864512f6e9ecf542e0ce723fd0ec5d05523270ee6b3`。主 App 与 `CampusWidget.appex` 均为 arm64 真机架构，包内无 `_CodeSignature` 或描述文件；主 App 的 `NSSupportsLiveActivities` 为 true，扩展为 `com.apple.widgetkit-extension`。这仅证明编译与包结构，真机灵动岛显示、后台更新和 App Group 共享尚未实测。
+
+CI 单元测试验证：GitHub Actions run `53299092009`（commit `7187ab8b94ef65983106118cf10b722e89534bf1`）的单元测试与未签名打包两个 job 均通过，68 个 XCTest 全部通过、0 失败；同一 run 的 `CampusAssistant-unsigned.ipa` SHA-256 为 `f811ceacdb3bb7bb845d0a84e6a36061a4f0a4ae4e9e91323ffa8a8e659a6a8d`。该轮同时修复了 `WeChatPayRequest` 在服务端缺少 `nonceStr`/`timestamp` 时未补齐字段的问题，并修正了非法 Base64 RSA 参数应报 `.base64Decode` 的测试预期。客户端补齐仅保证传给 OpenSDK 的请求字段完整，微信原生支付仍以服务端签名字段齐全、签名有效及真实设备/签名环境为准。
 
 微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
 
