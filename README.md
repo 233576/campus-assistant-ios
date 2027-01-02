@@ -1,6 +1,6 @@
 # 校园助手 iOS
 
-当前仓库已完成洗衣机、校园网（GiWiFi）与抢课（lnu_elytra）模块移植、SwiftUI 界面改版，并接入微信官方 OpenSDK 的 App 支付能力。XcodeGen 工程、四 Tab 启动界面、未签名 IPA 的 CI 工作流与支付兼容回退均已接入。
+当前仓库已完成洗衣机、校园网（GiWiFi）与抢课（lnu_elytra）模块移植、SwiftUI 界面改版，并接入微信官方 OpenSDK 的 App 支付能力。XcodeGen 工程、四 Tab 启动界面、未签名 IPA 的 CI 工作流与支付兼容回退均已接入；洗衣机倒计时与校园网连接状态已接入本地 Live Activity。
 
 界面更新：保留 iOS 16 可用的渐变背景、淡光晕和轻微颗粒，内容卡片改为纯白/深灰实色、细描边和轻阴影，把模糊材质留给系统悬浮导航层。全局主按钮与选中态统一为清新绿，橙色只用于待支付/警告，红色只用于错误/破坏性操作。洗衣机页保留大号余额卡、置顶待支付卡、彩色模式图标与价格标签；订单页重排金额、超时标签和截断订单号；日志页使用等宽字体与行距；设置页使用卡片分组；校园网页保留大圆环状态仪表盘，并简化认证主按钮、设备档案单行摘要与展开 UA。收银台标题统一为“确认支付”，金额居中，支付方式改为下划线 Tab；主支付按钮、查状态、更多菜单和右上角撤销分层展示，开发者信息默认折叠，二维码增加 16pt 白色留白，余额卡改用主题色。各子页面 `Form`/`List` 使用统一渐变背景，支持系统深色模式。业务逻辑、扫码、网页容器和支付协议未改动。
 
@@ -44,6 +44,15 @@
 - 抢课请求直接连接学校教务系统，可能受选课时间窗口、学校服务器策略、网络环境与登录失效影响；客户端不保证中签或绕过学校限流。自动抢课必须以学校允许的方式使用。
 - 上游 lnu_elytra 及本仓库均按 GNU AGPL-3.0 分发，完整条款见仓库根目录 `LICENSE`；再分发或公开修改版本时请保留版权、许可声明并提供对应源代码。
 
+## 实时活动（Live Activities）
+
+- 主 App 的 `Info.plist` 已设置 `NSSupportsLiveActivities = YES`；`CampusWidget` Widget Extension（`com.lnedu.campusassistant.CampusWidget`）随主 App 嵌入 `PlugIns/CampusWidget.appex`，部署目标与主 App 同为 iOS 16.0。主 App 与扩展的工程配置均声明 App Group `group.com.campus.app`。
+- 洗衣机：余额扣款成功、预支付返回已支付、余额收银台支付成功与查单确认已支付这几条业务路径，都会在订单列表刷新后启动或复用洗涤 Live Activity；现有每秒计时器驱动进度更新，管理器内部做 5 秒节流；同一台机器同一位置的运行中 Activity 不重复创建。倒计时结束且没有其他运行中订单时结束该 Activity。
+- 校园网：通过 `NWPathMonitor` 监听 Wi-Fi 路径，并监听 `GiWiFiStore.state` 的认证状态变化；路径从未连通变为已连通时只读调用一次 `refreshState()` 复查认证结果，不改变自动重连与认证流程。状态变化时启动/更新 Wi-Fi Live Activity，IP 仅取 `en0`，避免显示蜂窝地址。
+- Wi-Fi 信号格数是近似显示：iOS 公共 API 不提供普通 App 可用的 Wi-Fi RSSI；在线且链路可用时为 4 格，仅链路可用但未认证时为 2 格，断开时为 0 格。它不代表真实信号强度。
+- Live Activity 使用本地更新（`pushType: nil`），要求设备为 iOS 16.1 或更高版本并开启“实时活动”。App 被系统挂起或终止后，本地更新会停止，不能当作后台推送监控。
+- 未签名 CI 在构建时仍显式清空 `CODE_SIGN_ENTITLEMENTS`，以保持产物完全未签名，因此交付的 IPA 不嵌入 App Group entitlement。要让主 App 与扩展真正共享 App Group，需要用已包含该 App Group 的签名/描述文件重签名（或在重签名工具中注入匹配的 entitlements）；免费 Apple ID 自签通常无法注册任意 App Group，需要在 Apple 开发者账号中配置。
+
 ## 本地构建（macOS）
 
 需要 macOS、Xcode 和 XcodeGen；无需 Apple 开发者账号或签名证书即可产出未签名 IPA。构建脚本会自动下载并校验官方微信 OpenSDK，不需要个人 Token 或 Apple 签名材料。
@@ -56,6 +65,8 @@ bash scripts/ci/build-unsigned.sh
 构建完成后会生成 `CampusAssistant-unsigned.ipa`，以及用于核对的 `ipa-listing.txt`。完整 CI 位于 `.github/workflows/ios-unsigned.yml`。
 
 抢课整合构建验证：GitHub Actions run `53256375129` 已通过（commit `cdd465d8334b1ded504c764b2f7b82bba03c4d2b`），产物 SHA-256 `47ad5b0e5a1cd82e3391927e8ba00a4833ae084e98b77dd9429a39bc71723d3d`。发布前本地静态校验 `swift_files=67 parse_error_files=0`；GitHub Actions 的未签名 IPA 结构校验为 PASS（arm64 真机架构、无 `_CodeSignature` 与描述文件）。该结果证明代码已编译打包，不代表真机启动、页面交互或抢课选课已实测；本轮 XCTest 未在 CI 运行。此前弹窗交互改版构建 run `53251930004`（commit `ae6d767e2f38fb469fab7af77b57235c76cbbebf`，SHA-256 `73967d07fc752dd53d1c55d19ed67021c1893073f4b5ef6c40d5779095462984`）也已通过。
+
+Live Activity 业务接入构建验证：GitHub Actions run `53288734262` 已通过（commit `cc4a089ffc5fb69692466904044ade69f10e2a4b`），产物 SHA-256 `c52dd297f9ddf02d7c358864512f6e9ecf542e0ce723fd0ec5d05523270ee6b3`。主 App 与 `CampusWidget.appex` 均为 arm64 真机架构，包内无 `_CodeSignature` 或描述文件；主 App 的 `NSSupportsLiveActivities` 为 true，扩展为 `com.apple.widgetkit-extension`。这仅证明编译与包结构，真机灵动岛显示、后台更新和 App Group 共享尚未实测。
 
 微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
 
