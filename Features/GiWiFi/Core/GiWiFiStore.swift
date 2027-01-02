@@ -54,6 +54,7 @@ final class GiWiFiStore: ObservableObject {
     @Published private(set) var rebinding = false
 
     private var autoTask: Task<Void, Never>?
+    private var launchTask: Task<Void, Never>?
     private static let settingsKey = "giwifi.settings.v2"
     private static let legacySettingsKey = "giwifi.settings.v1"
     private static let logLimit = 300
@@ -268,9 +269,22 @@ final class GiWiFiStore: ObservableObject {
 
     // MARK: - 启动自动检测
 
+    /// 由 AppShell 在出现时调用；任务由 Store 持有，不跟随视图生命周期取消。
+    func scheduleLaunchDetection() {
+        guard launchTask == nil else { return }
+        launchTask = Task { [weak self] in
+            await self?.autoDetectOnLaunch()
+            self?.launchTask = nil
+        }
+    }
+
     /// 打开 App 后等 2 秒再静默检测一次状态（不触发认证）。
     func autoDetectOnLaunch() async {
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        do {
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        } catch {
+            return
+        }
         guard !Task.isCancelled else { return }
         guard !settings.username.isEmpty else {
             state = .idle

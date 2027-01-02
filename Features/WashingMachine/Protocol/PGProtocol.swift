@@ -528,16 +528,20 @@ struct PGResponse {
     var body: String = ""
     var json: [String: Any] = [:]
     var transportError: String = ""
+    /// 请求由 Task 取消产生，不是网络或服务端错误。
+    var wasCancelled: Bool = false
 
-    var failed: Bool { !transportError.isEmpty }
+    var failed: Bool { !transportError.isEmpty || wasCancelled }
 
     var code: Int {
         if let n = json["code"] as? NSNumber { return n.intValue }
         if let s = json["code"] as? String, let v = Int(s) { return v }
+        if wasCancelled { return -999 }
         return failed ? -1 : -999
     }
 
     var message: String {
+        if wasCancelled { return "请求已取消" }
         if failed { return transportError }
         if let m = json["msg"] as? String, !m.isEmpty { return m }
         return body.isEmpty ? "服务端没有返回内容" : String(body.prefix(200))

@@ -25,14 +25,12 @@ struct AppShell: View {
                 }
                 .tag(AppTab.account)
         }
-        .task {
-            await washingStore.autoDetectOnLaunch()
-        }
-        .task {
-            await giWiFiStore.autoDetectOnLaunch()
-        }
         .onAppear {
             washingStore.startClock()
+            // 启动刷新由 Store 自己持有任务，不能挂在 SwiftUI .task 上：
+            // 视图重建/切换时 .task 会被取消，后续 URLSession 请求会直接得到 -999。
+            washingStore.scheduleLaunchRefresh()
+            giWiFiStore.scheduleLaunchDetection()
         }
         .onDisappear {
             washingStore.stopClock()

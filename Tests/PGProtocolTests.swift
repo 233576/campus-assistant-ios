@@ -19,6 +19,14 @@ final class PGProtocolTests: XCTestCase {
         XCTAssertEqual(PGProtocol.payTitle(31), "微信支付")
     }
 
+    func testCancelledResponseIsDistinguishedFromNetworkFailure() {
+        var response = PGResponse()
+        response.wasCancelled = true
+        XCTAssertTrue(response.failed)
+        XCTAssertEqual(response.code, -999)
+        XCTAssertEqual(response.message, "请求已取消")
+    }
+
     func testWeChatAppJSONKeepsSDKFieldsAndOffersGeneratedBackupLink() {
         let result = PGProtocol.handoff(param: weChatAppJSON, payType: PGProtocol.payTypeWeChat)
         XCTAssertTrue(result.isWechatAppParam)

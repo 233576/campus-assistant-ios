@@ -54,6 +54,7 @@ final class WashingMachineStore: ObservableObject {
 
     private var client = PGClient()
     private var countdownTask: Task<Void, Never>?
+    private var launchRefreshTask: Task<Void, Never>?
 
     private let settingsKey = "ca.washing.settings.v1"
     private let tokenAccount = "washing.session.token"
@@ -270,6 +271,7 @@ final class WashingMachineStore: ObservableObject {
     func refreshProfile() async {
         guard loggedIn else { return }
         let response = await client.userInfo()
+        if response.wasCancelled { return }
         if response.isUnauthorized {
             log("身份失效，需要重新登录")
             logout()
@@ -295,6 +297,7 @@ final class WashingMachineStore: ObservableObject {
     func refreshBalances() async {
         guard loggedIn else { return }
         let response = await client.astrictList()
+        if response.wasCancelled { return }
         if response.isUnauthorized {
             logout()
             errorMessage = "登录已过期，请重新登录"
@@ -328,6 +331,7 @@ final class WashingMachineStore: ObservableObject {
     func refreshDevices() async {
         guard loggedIn else { return }
         let response = await client.latestDevices()
+        if response.wasCancelled { return }
         if response.isUnauthorized {
             logout()
             errorMessage = "登录已过期，请重新登录"
@@ -350,15 +354,31 @@ final class WashingMachineStore: ObservableObject {
     }
 
     func refreshAll() async {
+        guard !Task.isCancelled else { return }
         await refreshProfile()
+        guard !Task.isCancelled else { return }
         await refreshDevices()
+        guard !Task.isCancelled else { return }
         await refreshOrders()
+    }
+
+    /// 由 AppShell 在出现时调用；任务由 Store 持有，不跟随视图生命周期取消。
+    func scheduleLaunchRefresh() {
+        guard launchRefreshTask == nil else { return }
+        launchRefreshTask = Task { [weak self] in
+            await self?.autoDetectOnLaunch()
+            self?.launchRefreshTask = nil
+        }
     }
 
     /// 启动后等 2 秒再自动刷新，避免刚开 App 就并发打接口。
     func autoDetectOnLaunch() async {
-        guard loggedIn, settings.autoRefresh else { return }
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        do {
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        } catch {
+            return
+        }
+        guard !Task.isCancelled, loggedIn, settings.autoRefresh else { return }
         busyText = "自动检测…"
         await refreshAll()
         busyText = ""
@@ -731,6 +751,7 @@ final class WashingMachineStore: ObservableObject {
         busyText = "查询支付结果…"
         let response = await client.payStatus(orderNo: current.orderId, payType: current.payType)
         busyText = ""
+        if response.wasCancelled { return false }
         let paid = response.ok && (response.json["data"] as? Bool ?? false)
         log("支付状态 \(current.orderId) → \(paid ? "已支付" : "未支付")")
         if paid {
@@ -765,6 +786,7 @@ final class WashingMachineStore: ObservableObject {
     func refreshOrders() async {
         guard loggedIn else { return }
         let response = await client.orders()
+        if response.wasCancelled { return }
         guard response.ok else {
             if response.isUnauthorized { logout() }
             log("订单列表失败：\(response.message)")

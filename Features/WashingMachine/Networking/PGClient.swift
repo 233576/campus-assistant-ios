@@ -51,6 +51,10 @@ final class PGClient {
                let dict = object as? [String: Any] {
                 response.json = dict
             }
+        } catch is CancellationError {
+            response.wasCancelled = true
+        } catch let error as URLError where error.code == .cancelled {
+            response.wasCancelled = true
         } catch {
             let ns = error as NSError
             response.transportError = "网络错误：\(ns.localizedDescription)（\(ns.code)）"
