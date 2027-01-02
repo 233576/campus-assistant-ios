@@ -47,8 +47,8 @@
 ## 实时活动（Live Activities）
 
 - 主 App 的 `Info.plist` 已设置 `NSSupportsLiveActivities = YES`；`CampusWidget` Widget Extension（`com.lnedu.campusassistant.CampusWidget`）随主 App 嵌入 `PlugIns/CampusWidget.appex`，部署目标与主 App 同为 iOS 16.0。主 App 与扩展的工程配置均声明 App Group `group.com.campus.app`。
-- 洗衣机：余额扣款成功、预支付返回已支付、余额收银台支付成功与查单确认已支付这几条业务路径，都会在订单列表刷新后启动或复用洗涤 Live Activity；现有每秒计时器驱动进度更新，管理器内部做 5 秒节流；同一台机器同一位置的运行中 Activity 不重复创建。倒计时结束且没有其他运行中订单时结束该 Activity。
-- 校园网：通过 `NWPathMonitor` 监听 Wi-Fi 路径，并监听 `GiWiFiStore.state` 的认证状态变化；路径从未连通变为已连通时只读调用一次 `refreshState()` 复查认证结果，不改变自动重连与认证流程。状态变化时启动/更新 Wi-Fi Live Activity，IP 仅取 `en0`，避免显示蜂窝地址。
+- 洗衣机：余额扣款成功、预支付返回已支付、余额收银台支付成功与查单确认已支付这几条业务路径，都会在订单列表刷新后启动或复用洗涤 Live Activity；现有每秒计时器驱动进度更新，管理器内部做 5 秒节流；同一台机器同一位置的运行中 Activity 不重复创建。倒计时结束且没有其他运行中订单时结束该 Activity。App 重启或重新拉取订单后，如果没有运行中的订单，会清理上次会话残留的活动；如果仍有运行中订单，会补建活动。
+- 校园网：通过 `NWPathMonitor` 监听 Wi-Fi 路径，并监听 `GiWiFiStore.state` 的认证状态变化；路径从未连通变为已连通时只读调用一次 `refreshState()` 复查认证结果，不改变自动重连与认证流程。只有在认证成功且 Wi-Fi 链路可用时才启动/更新 Wi-Fi Live Activity；启动后尚未检测、未连接、离开 Wi-Fi 或切换账号时会结束并清理旧活动，避免打开 App 就常驻「未连接」灵动岛。IP 仅取 `en0`，避免显示蜂窝地址。
 - Wi-Fi 信号格数是近似显示：iOS 公共 API 不提供普通 App 可用的 Wi-Fi RSSI；在线且链路可用时为 4 格，仅链路可用但未认证时为 2 格，断开时为 0 格。它不代表真实信号强度。
 - Live Activity 使用本地更新（`pushType: nil`），要求设备为 iOS 16.1 或更高版本并开启“实时活动”。App 被系统挂起或终止后，本地更新会停止，不能当作后台推送监控。
 - 未签名 CI 在构建时仍显式清空 `CODE_SIGN_ENTITLEMENTS`，以保持产物完全未签名，因此交付的 IPA 不嵌入 App Group entitlement。要让主 App 与扩展真正共享 App Group，需要用已包含该 App Group 的签名/描述文件重签名（或在重签名工具中注入匹配的 entitlements）；免费 Apple ID 自签通常无法注册任意 App Group，需要在 Apple 开发者账号中配置。

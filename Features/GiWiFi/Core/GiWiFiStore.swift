@@ -157,26 +157,31 @@ final class GiWiFiStore: ObservableObject {
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled, let self else { return }
 
-            let manager = LiveActivityManager.shared
-            if !self.wifiLiveActivityStarted {
-                self.wifiLiveActivityStarted = true
-                await manager.startWiFiMonitor(networkName: "校园网")
-            }
-
             // 只取 Wi-Fi 接口 en0 的地址，避免把蜂窝网络的 IP 显示成校园网地址。
             let ipAddress = NetworkIdentity.interfaces()
                 .first(where: { $0.interfaceName == "en0" })?
                 .ipv4 ?? ""
             let linkUp = (self.wifiLinkAvailable ?? false) || !ipAddress.isEmpty
             let isConnected = self.state == .online && linkUp
-            // iOS 公共 API 不向普通 App 提供 Wi-Fi RSSI；在线时显示满格，
-            // 仅连上链路但未认证时显示两格，断开为空格。
-            let signal = isConnected ? 4 : (linkUp ? 2 : 0)
-            await manager.updateWiFiStatus(
-                isConnected: isConnected,
-                signalStrength: signal,
-                ipAddress: ipAddress
-            )
+            let manager = LiveActivityManager.shared
+
+            if isConnected {
+                if !self.wifiLiveActivityStarted {
+                    self.wifiLiveActivityStarted = true
+                    await manager.startWiFiMonitor(networkName: "校园网")
+                }
+                // iOS 公共 API 不向普通 App 提供 Wi-Fi RSSI，在线时显示满格。
+                await manager.updateWiFiStatus(
+                    isConnected: true,
+                    signalStrength: 4,
+                    ipAddress: ipAddress
+                )
+            } else {
+                // 只有真正认证在线时才显示校园网活动；启动时尚未检测、
+                // 未连接或已离开 Wi-Fi 时结束并清理旧的活动，避免常驻。
+                self.wifiLiveActivityStarted = false
+                await manager.endWiFiMonitor()
+            }
         }
     }
 

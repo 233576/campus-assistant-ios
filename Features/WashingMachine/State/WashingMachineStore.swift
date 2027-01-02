@@ -264,6 +264,12 @@ final class WashingMachineStore: ObservableObject {
         orders = []
         pending = nil
         persistPending()
+        liveActivityOrderId = nil
+        if #available(iOS 16.1, *) {
+            Task { @MainActor in
+                await LiveActivityManager.shared.endWashingMachine()
+            }
+        }
         log("已退出登录")
     }
 
@@ -817,6 +823,21 @@ final class WashingMachineStore: ObservableObject {
                     minutes: row.intValue("markMinutes"))
         }
         log("订单 \(orders.count) 条")
+
+        let date = Date()
+        if let running = orders.first(where: { $0.isRunning(now: date) }) {
+            let key = running.id.isEmpty ? running.orderNo : running.id
+            // App 重启、切回前台或刚支付成功时，补建仍在运行的订单的活动。
+            startWashingLiveActivityIfNeeded(for: key, retry: false)
+        } else {
+            // 明确拿到订单列表且没有运行中的订单，清理上次会话残留的活动。
+            liveActivityOrderId = nil
+            if #available(iOS 16.1, *) {
+                Task { @MainActor in
+                    await LiveActivityManager.shared.endWashingMachine()
+                }
+            }
+        }
     }
 
     func cancel(order: PGOrder) async {
