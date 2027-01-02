@@ -85,9 +85,12 @@ final class LiveActivityManager {
 
         let seconds = clampedSeconds(remaining)
         let fraction = clampedProgress(progress)
+        let programName = lastWashingState?.programName
+            ?? currentWashingContent(of: activity)?.programName
+            ?? "洗涤中"
         let state = WashingMachineAttributes.ContentState(
             isRunning: seconds > 0 && fraction < 1,
-            programName: lastWashingState?.programName ?? "洗涤中",
+            programName: programName,
             remainingSeconds: seconds,
             progress: fraction
         )
@@ -194,13 +197,18 @@ final class LiveActivityManager {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
 
         let activities = Activity<WiFiStatusAttributes>.activities.filter { !isDismissed($0) }
+        let finalState = lastWiFiState ?? WiFiStatusAttributes.ContentState(
+            isConnected: false,
+            signalStrength: 0,
+            ipAddress: ""
+        )
 
         wifiActivity = nil
         lastWiFiState = nil
         lastWiFiUpdate = .distantPast
 
         for activity in activities {
-            await endWiFiActivity(activity, policy: .immediate)
+            await endWiFiActivity(activity, finalState: finalState, policy: .immediate)
         }
     }
 
@@ -226,7 +234,7 @@ final class LiveActivityManager {
             return true
         case .ended, .dismissed:
             return false
-        @unknown default:
+        default:
             // 未来新增的中间状态（如 stale）仍可更新，不要把它当成已结束。
             return true
         }
@@ -235,6 +243,16 @@ final class LiveActivityManager {
     private func isDismissed<Attributes: ActivityAttributes>(_ activity: Activity<Attributes>) -> Bool {
         if case .dismissed = activity.activityState { return true }
         return false
+    }
+
+    /// App 被系统回收后重新启动时，管理器内存中的 programName 会丢失；
+    /// 从仍在展示的 Activity 读取当前内容，避免进度刷新把套餐名覆盖成占位文案。
+    private func currentWashingContent(of activity: Activity<WashingMachineAttributes>) -> WashingMachineAttributes.ContentState? {
+        if #available(iOS 16.2, *) {
+            return activity.content.state
+        } else {
+            return activity.contentState
+        }
     }
 
     // MARK: - ActivityKit 请求 / 更新 / 结束
@@ -320,8 +338,9 @@ final class LiveActivityManager {
     }
 
     private func endWiFiActivity(_ activity: Activity<WiFiStatusAttributes>,
+                                 finalState: WiFiStatusAttributes.ContentState? = nil,
                                  policy: ActivityUIDismissalPolicy) async {
-        let state = lastWiFiState ?? WiFiStatusAttributes.ContentState(
+        let state = finalState ?? lastWiFiState ?? WiFiStatusAttributes.ContentState(
             isConnected: false,
             signalStrength: 0,
             ipAddress: ""
