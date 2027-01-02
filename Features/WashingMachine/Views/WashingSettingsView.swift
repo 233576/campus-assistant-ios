@@ -24,6 +24,7 @@ struct WashingSettingsView: View {
             endpointSection
             aboutSection
         }
+        .listStyle(.insetGrouped)
         .appFormBackground()
         .navigationTitle("洗衣机设置")
         .navigationBarTitleDisplayMode(.inline)
@@ -40,20 +41,26 @@ struct WashingSettingsView: View {
         Section("账号") {
             if store.loggedIn {
                 LabeledContent("手机号", value: store.phoneText)
+                    .listRowSeparator(.hidden)
                 LabeledContent("余额", value: store.user?.balanceText ?? "—")
+                    .listRowSeparator(.hidden)
                 LabeledContent("会员", value: store.user?.hasVip == true ? "会员" : "普通")
+                    .listRowSeparator(.hidden)
                 Button("退出登录", role: .destructive) {
                     store.logout()
                 }
+                .listRowSeparator(.hidden)
             } else {
                 Text("还没有登录。登录一次，之后打开 App 会自动检测状态。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
                 Button {
                     showingLogin = true
                 } label: {
                     Label("手机号登录", systemImage: "phone")
                 }
+                .listRowSeparator(.hidden)
             }
         }
     }
@@ -65,18 +72,23 @@ struct WashingSettingsView: View {
                 Text("支付宝").tag(PGProtocol.payTypeAlipay)
                 Text("余额支付").tag(PGProtocol.payTypeWallet)
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(AppPalette.accent)
+            .listRowSeparator(.hidden)
 
             LabeledContent("微信支付", value: "下单后出付款码 / 唤起应用")
+                .listRowSeparator(.hidden)
             LabeledContent("支付宝", value: "下单后出支付宝付款码")
+                .listRowSeparator(.hidden)
             LabeledContent("余额支付", value: "当前 ¥\(store.user?.balanceText ?? "—")")
+                .listRowSeparator(.hidden)
 
             Button {
                 showingRecharge = true
             } label: {
                 Label("充值店铺余额", systemImage: "plus.circle")
             }
+            .listRowSeparator(.hidden)
         } header: {
             Text("默认支付方式")
         } footer: {
@@ -92,6 +104,8 @@ struct WashingSettingsView: View {
             )) {
                 Text("打开 App 等 2 秒自动查状态")
             }
+            .tint(AppPalette.accent)
+            .listRowSeparator(.hidden)
         } header: {
             Text("启动自动检测")
         } footer: {
@@ -107,18 +121,24 @@ struct WashingSettingsView: View {
                     .textSelection(.enabled)
                     .multilineTextAlignment(.trailing)
             }
+            .listRowSeparator(.hidden)
             LabeledContent("通道", value: PGProtocol.channel)
+                .listRowSeparator(.hidden)
             LabeledContent("客户端版本", value: "\(PGProtocol.appVersion) (\(PGProtocol.versionCode))")
+                .listRowSeparator(.hidden)
             LabeledContent("分类", value: PGProtocol.categoryCode)
+                .listRowSeparator(.hidden)
         }
     }
 
     private var aboutSection: some View {
         Section {
             LabeledContent("版本", value: Self.appVersion)
+                .listRowSeparator(.hidden)
             Text("复刻洗衣机（categoryCode=wash）链路：扫码 → 选套餐 → 下单 → 支付 → 查订单。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .listRowSeparator(.hidden)
             Button {
                 let token = store.loginToken()
                 guard !token.isEmpty else {
@@ -130,10 +150,12 @@ struct WashingSettingsView: View {
             } label: {
                 Label("复制登录凭证（调试）", systemImage: "doc.on.doc")
             }
+            .listRowSeparator(.hidden)
             if let copiedToken {
                 Text(copiedToken)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
             }
         } header: {
             Text("关于")

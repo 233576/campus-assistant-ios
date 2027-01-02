@@ -149,12 +149,16 @@ struct LaundryView: View {
                         .foregroundStyle(.primary)
                 }
                 Spacer(minLength: 8)
-                Button(role: .destructive) {
+                Button {
                     store.logout()
                 } label: {
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                    Text("退出")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(GlassIconButtonStyle(tint: .secondary, size: 38))
+                .buttonStyle(.plain)
                 .accessibilityLabel("退出洗衣机账号")
             }
 
@@ -175,10 +179,10 @@ struct LaundryView: View {
                         if store.user?.hasVip == true {
                             Text("会员")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(AppPalette.amber)
+                                .foregroundStyle(AppPalette.accent)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(AppPalette.amber.opacity(0.14), in: Capsule())
+                                .background(AppPalette.accent.opacity(0.12), in: Capsule())
                         }
                     }
                 }
@@ -238,7 +242,7 @@ struct LaundryView: View {
                 if !store.loggedIn {
                     Label("先登录", systemImage: "lock.fill")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(AppPalette.orange)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -252,7 +256,7 @@ struct LaundryView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.subheadline)
-                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
                     Button {
                         scanTapped()
                     } label: {
@@ -265,12 +269,12 @@ struct LaundryView: View {
                 .padding(.trailing, 7)
                 .frame(minHeight: 54)
                 .background(
-                    Color.white.opacity(0.5),
+                    Color(uiColor: .tertiarySystemFill),
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.75), lineWidth: 1)
+                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
                 }
 
                 Button {
@@ -335,14 +339,14 @@ struct LaundryView: View {
                     if device.hasDeviceError {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(AppPalette.orange)
+                                .foregroundStyle(AppPalette.red)
                             Text("设备异常：\(device.deviceErrorText)")
                                 .font(.footnote.weight(.medium))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AppPalette.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(AppPalette.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
 
                     if !device.announcementContent.isEmpty {
@@ -356,7 +360,7 @@ struct LaundryView: View {
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
 
                     if store.skus.isEmpty {
@@ -379,7 +383,7 @@ struct LaundryView: View {
             VStack(alignment: .leading, spacing: 12) {
                 AppSectionTitle(title: "当前设备")
                 HStack(alignment: .top, spacing: 14) {
-                    AppIconBadge(systemName: "washer.fill", tint: AppPalette.accentBlue, size: 50)
+                    AppIconBadge(systemName: "washer.fill", tint: AppPalette.accent, size: 50)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("还没有选洗衣机")
                             .font(.headline)
@@ -397,7 +401,7 @@ struct LaundryView: View {
 
     private func deviceHeader(_ device: PGDeviceDetail) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            AppIconBadge(systemName: "washer.fill", tint: AppPalette.accentBlue, size: 48)
+            AppIconBadge(systemName: "washer.fill", tint: AppPalette.accent, size: 48)
             VStack(alignment: .leading, spacing: 4) {
                 Text(device.name.isEmpty ? "洗衣机" : device.name)
                     .font(.headline)
@@ -457,12 +461,12 @@ struct LaundryView: View {
             }
             .padding(12)
             .background(
-                Color.white.opacity(0.42),
+                Color(uiColor: .tertiarySystemFill),
                 in: RoundedRectangle(cornerRadius: 18, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.7), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
@@ -480,7 +484,7 @@ struct LaundryView: View {
                         Task { await store.selectDevice(goodsId: item.goodsId) }
                     } label: {
                         HStack(spacing: 12) {
-                            AppIconBadge(systemName: "washer.fill", tint: AppPalette.accentBlue, size: 36)
+                            AppIconBadge(systemName: "washer.fill", tint: AppPalette.accent, size: 36)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.name.isEmpty ? "洗衣机" : item.name)
                                     .font(.subheadline.weight(.medium))
@@ -549,47 +553,26 @@ private struct PendingPaymentCard: View {
                 Label("继续支付", systemImage: "creditcard.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(CapsuleButtonStyle(tint: AppPalette.orange, fillsWidth: true, height: 46))
+            .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 46))
         }
         .padding(16)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-            ZStack {
-                shape.fill(Material.ultraThinMaterial)
-                shape.fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.56),
-                            Color(red: 1.0, green: 0.90, blue: 0.74).opacity(0.62)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .shadow(
+                    color: AppPalette.orange.opacity(pulse ? 0.20 : 0.08),
+                    radius: pulse ? 14 : 8,
+                    x: 0,
+                    y: 4
                 )
-            }
-            .compositingGroup()
-            .shadow(
-                color: AppPalette.orange.opacity(pulse ? 0.24 : 0.10),
-                radius: pulse ? 18 : 10,
-                x: 0,
-                y: 6
-            )
         }
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.95),
-                            AppPalette.orange.opacity(0.38)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
+                    AppPalette.orange.opacity(pulse ? 0.50 : 0.24),
+                    lineWidth: 1.5
                 )
         }
-        .scaleEffect(pulse ? 1.01 : 1.0)
         .animation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true), value: pulse)
         .onAppear {
             pulse = true
@@ -612,7 +595,7 @@ private func washModeStyle(for name: String, index: Int) -> WashModeStyle {
         return WashModeStyle(icon: "bolt.fill", color: AppPalette.amber)
     }
     if name.contains("烘") || name.contains("干") {
-        return WashModeStyle(icon: "flame.fill", color: AppPalette.orange)
+        return WashModeStyle(icon: "flame.fill", color: AppPalette.accent)
     }
     if name.contains("柔") || name.contains("羊毛") || name.contains("精") {
         return WashModeStyle(icon: "sparkles", color: AppPalette.violet)

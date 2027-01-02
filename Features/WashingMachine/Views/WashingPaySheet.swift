@@ -24,8 +24,8 @@ struct WashingPaySheet: View {
     @State private var showingWebPay = false
     @State private var webPayURL: URL?
     @State private var generatedWeChatLink: String?
-    @State private var showRaw = false
-    @State private var showParam = false
+    @State private var showDeveloper = false
+    @State private var confirmCancel = false
     /// 原生 `PayReq` 已交给微信但被拒绝时，继续使用服务端的兼容链接 / H5 兜底。
     @State private var pendingNativeFallback: PGProtocol.PayHandoff?
 
@@ -52,7 +52,7 @@ struct WashingPaySheet: View {
             return "打开微信 App 支付"
         }
         if handoff.canOpen {
-            return "打开\(PGProtocol.payTitle(payType))付款"
+            return isWeChatPayType ? "打开微信 App 付款" : "打开支付宝付款"
         }
         if handoff.isWechatAppParam {
             return "当前无法直接拉起，请换渠道"
@@ -62,6 +62,30 @@ struct WashingPaySheet: View {
     private var balanceText: String {
         let text = store.user?.balanceText ?? ""
         return text.isEmpty ? "—" : text
+    }
+    private var channelName: String {
+        isWeChatPayType ? "微信" : "支付宝"
+    }
+    private var canUseDirectPrimary: Bool {
+        canUseWeChatAppPay || handoff.canOpen
+    }
+    private var debugNotes: [String] {
+        var notes: [String] = []
+        if !handoff.note.isEmpty {
+            notes.append(handoff.note)
+        }
+        if let request = weChatRequest,
+           let reason = weChatPay.unavailabilityReason(for: request) {
+            notes.append(reason)
+        }
+        if let request = weChatRequest,
+           let note = weChatRegistrationNote(for: request) {
+            notes.append(note)
+        }
+        if let error = store.lastPrepayError, !error.isEmpty {
+            notes.append("最近一次支付信息错误：\(error)")
+        }
+        return notes
     }
     private var payTypeSelection: Binding<Int> {
         Binding(
@@ -75,21 +99,45 @@ struct WashingPaySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                amountSection
-                channelSection
-                paySection
-                balanceSection
-                infoSection
-                actionSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    amountSection
+                    channelSection
+                    paySection
+                    balanceSection
+                    infoSection
+                    actionSection
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 32)
             }
-            .appFormBackground()
-            .navigationTitle(PGProtocol.payTitle(payType))
+            .background {
+                AppBackground()
+            }
+            .scrollIndicators(.hidden)
+            .navigationTitle("确认支付")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("撤销订单", role: .destructive) {
+                        confirmCancel = true
+                    }
+                    .foregroundStyle(AppPalette.red)
+                    .disabled(paying || switching)
+                }
+            }
+            .confirmationDialog("撤销这笔订单？", isPresented: $confirmCancel, titleVisibility: .visible) {
+                Button("撤销订单", role: .destructive) {
+                    Task { await cancelOrder() }
+                }
+                Button("再等等", role: .cancel) {}
+            } message: {
+                Text("撤销后这笔待支付订单会失效，需要重新下单。")
             }
             .sheet(isPresented: $showingRecharge) {
                 WashingRechargeView().environmentObject(store)
@@ -153,246 +201,398 @@ struct WashingPaySheet: View {
     // MARK: - 区块
 
     private var amountSection: some View {
-        Section("待支付") {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+        VStack(spacing: 0) {
+            Text("待支付")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text("¥")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .font(.title2.weight(.semibold))
                 Text(current.price.isEmpty ? "0.00" : current.price)
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .font(.system(size: 44, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                Spacer()
             }
-            LabeledContent("套餐", value: current.skuName.isEmpty ? current.machineName : current.skuName)
-            if !current.machineName.isEmpty {
-                LabeledContent("洗衣机", value: current.machineName)
+            .foregroundStyle(.primary)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+
+            VStack(spacing: 10) {
+                infoLine("套餐", current.skuName.isEmpty ? current.machineName : current.skuName)
+                if !current.machineName.isEmpty {
+                    infoLine("洗衣机", current.machineName)
+                }
             }
+            .padding(14)
+            .background(
+                Color(uiColor: .tertiarySystemFill),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
         }
+        .frame(maxWidth: .infinity)
+        .glassCard(cornerRadius: 24, padding: 20)
     }
 
     private var channelSection: some View {
-        Section {
-            Picker("支付方式", selection: payTypeSelection) {
-                Text("微信支付").tag(PGProtocol.payTypeWeChat)
-                Text("支付宝").tag(PGProtocol.payTypeAlipay)
-                Text("余额").tag(PGProtocol.payTypeWallet)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("支付方式")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
+            HStack(spacing: 0) {
+                channelTab("微信支付", type: PGProtocol.payTypeWeChat)
+                channelTab("支付宝", type: PGProtocol.payTypeAlipay)
+                channelTab("余额", type: PGProtocol.payTypeWallet)
             }
-            .pickerStyle(.segmented)
-            .disabled(switching)
+            .animation(.easeInOut(duration: 0.2), value: payType)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .glassCard(cornerRadius: 18, padding: 0)
 
             if switching {
                 HStack(spacing: 8) {
                     ProgressView()
+                        .tint(AppPalette.accent)
                     Text("正在切换支付方式…")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .padding(.horizontal, 4)
             }
-        } header: {
-            Text("支付方式")
         }
+    }
+
+    private func channelTab(_ title: String, type: Int) -> some View {
+        let selected = payType == type
+        return Button {
+            payTypeSelection.wrappedValue = type
+        } label: {
+            VStack(spacing: 8) {
+                Text(title)
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? AppPalette.accent : Color.secondary)
+                Capsule()
+                    .fill(selected ? AppPalette.accent : Color.clear)
+                    .frame(height: 3)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(switching)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
     private var paySection: some View {
         if payType != PGProtocol.payTypeWallet {
-            Section("支付") {
+            VStack(alignment: .leading, spacing: 14) {
                 if current.prepayParam.isEmpty {
-                    Label("没有拿到支付串", systemImage: "exclamationmark.triangle")
-                        .font(.headline)
-                        .foregroundStyle(.orange)
-                    Text(store.lastPrepayError ?? "点下面的「重新取支付串」再试一次。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(AppPalette.orange)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("暂未获取到支付信息")
+                                .font(.subheadline.weight(.semibold))
+                            Text("请稍后重试，或在“更多”中重新获取支付信息。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     if let text = handoff.qr, handoff.showQR {
-                        AppQRCodeView(text: text, size: 208)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                        Text(payType == PGProtocol.payTypeWeChat
-                             ? "用微信「扫一扫」扫这个码付款（也可以截屏后用相册识别）"
-                             : "用支付宝「扫一扫」扫这个码付款")
+                        VStack(spacing: 14) {
+                            AppQRCodeView(text: text, size: 208)
+                                .padding(16)
+                                .background(
+                                    Color.white,
+                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                        .strokeBorder(Color.black.opacity(0.04), lineWidth: 1)
+                                }
+
+                            HStack(spacing: 6) {
+                                Text(isWeChatPayType ? "微" : "支")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(
+                                        isWeChatPayType
+                                            ? Color(red: 0.05, green: 0.72, blue: 0.36)
+                                            : Color(red: 0.0, green: 0.62, blue: 0.94),
+                                        in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    )
+                                Text(isWeChatPayType
+                                     ? "用微信「扫一扫」扫这个码付款（也可以截屏后用相册识别）"
+                                     : "用支付宝「扫一扫」扫这个码付款")
+                            }
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                    }
-
-                    if !handoff.note.isEmpty && weChatRequest == nil {
-                        Label {
-                            Text(handoff.note)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } icon: {
-                            Image(systemName: "info.circle")
                         }
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        VStack(spacing: 10) {
+                            AppIconBadge(
+                                systemName: isWeChatPayType ? "message.fill" : "creditcard.fill",
+                                tint: AppPalette.accent,
+                                size: 52
+                            )
+                            Text("点击下方按钮打开\(channelName)完成支付")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                     }
 
-                    if let request = weChatRequest {
-                        if let reason = weChatPay.unavailabilityReason(for: request) {
-                            Label {
-                                Text(reason)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } icon: {
-                                Image(systemName: "info.circle")
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                        } else if let note = weChatRegistrationNote(for: request) {
-                            Label {
-                                Text(note)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } icon: {
-                                Image(systemName: "info.circle")
-                            }
+                    Label("请确保已安装\(channelName) App，付款后返回本页查看状态。", systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !canUseDirectPrimary {
+                        Label("当前暂时无法直接打开\(channelName)，可以扫码付款或更换支付方式。", systemImage: "info.circle")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                        }
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(cornerRadius: 22, padding: 16)
         }
     }
 
     private var balanceSection: some View {
-        Section("余额") {
-            HStack(spacing: 12) {
-                Image(systemName: "wallet.bifold.fill")
-                    .font(.title2)
-                    .foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("账号余额")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("¥ \(balanceText)")
-                        .font(.headline)
-                        .monospacedDigit()
-                    Text("店铺余额 \(store.shopBalanceText)")
-                        .font(.caption)
-                        .foregroundStyle(store.shopBalanceTotal > 0 ? .green : .secondary)
-                }
-                Spacer()
-                Button("去充值") {
-                    showingRecharge = true
-                }
-                .buttonStyle(.bordered)
-                .tint(.orange)
+        HStack(spacing: 12) {
+            Image(systemName: "wallet.bifold.fill")
+                .font(.title2)
+                .foregroundStyle(AppPalette.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("账号余额")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(balanceText)
+                    .font(.headline)
+                    .monospacedDigit()
+                Text("店铺余额 \(store.shopBalanceText)")
+                    .font(.caption)
+                    .foregroundStyle(store.shopBalanceTotal > 0 ? AppPalette.accent : .secondary)
             }
+            Spacer(minLength: 8)
+            Button {
+                showingRecharge = true
+            } label: {
+                Text("去充值")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppPalette.accent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(AppPalette.accent.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("充值")
         }
+        .glassCard(cornerRadius: 22, padding: 16)
     }
 
     private var infoSection: some View {
-        Section("订单信息") {
-            LabeledContent("订单号") {
-                Text(current.orderId)
-                    .font(.footnote.monospaced())
-                    .textSelection(.enabled)
-            }
-            LabeledContent("网点", value: current.orgName.isEmpty ? "—" : current.orgName)
-            LabeledContent("支付方式", value: PGProtocol.payTitle(payType))
-            LabeledContent("支付串", value: current.prepayParam.isEmpty
-                           ? "空（点重新取支付串）"
-                           : "\(current.prepayParam.count) 字符")
+        VStack(alignment: .leading, spacing: 10) {
+            Text("订单信息")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
 
-            if !current.prepayParam.isEmpty {
-                DisclosureGroup("查看支付串全文", isExpanded: $showParam) {
-                    Text(current.prepayParam)
-                        .font(.caption.monospaced())
+            VStack(alignment: .leading, spacing: 12) {
+                infoLine("订单号", current.orderId, monospaced: true)
+                infoLine("网点", current.orgName.isEmpty ? "—" : current.orgName)
+                infoLine("支付方式", PGProtocol.payTitle(payType))
+
+                DisclosureGroup(isExpanded: $showDeveloper) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        infoLine(
+                            "支付串",
+                            current.prepayParam.isEmpty ? "空" : "\(current.prepayParam.count) 字符"
+                        )
+
+                        if !debugNotes.isEmpty {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("诊断说明")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                ForEach(debugNotes, id: \.self) { note in
+                                    Text(note)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+
+                        if !current.prepayParam.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("支付串全文")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(current.prepayParam)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+
+                        if !store.lastPrepayRaw.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("原始响应")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(store.lastPrepayRaw)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    Text("开发者信息")
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            if !store.lastPrepayRaw.isEmpty {
-                DisclosureGroup("查看原始响应", isExpanded: $showRaw) {
-                    Text(store.lastPrepayRaw)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(cornerRadius: 22, padding: 16)
         }
     }
 
     private var actionSection: some View {
-        Section {
+        VStack(spacing: 12) {
             if payType == PGProtocol.payTypeWallet {
                 Button {
                     Task { await payWithWallet() }
                 } label: {
                     HStack(spacing: 8) {
-                        if paying { ProgressView() }
+                        if paying {
+                            ProgressView()
+                                .tint(.white)
+                        }
                         Text(paying ? "支付中…" : "立即用余额支付")
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(paying)
+                .buttonStyle(CapsuleButtonStyle(
+                    tint: AppPalette.accent,
+                    fillsWidth: true,
+                    height: 56,
+                    font: .headline
+                ))
+                .disabled(paying || switching)
+                .opacity(paying || switching ? 0.5 : 1)
             } else {
                 Button {
                     openPayTarget()
                 } label: {
-                    Text(openButtonTitle)
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 8) {
+                        if paying || switching {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: isWeChatPayType ? "message.fill" : "creditcard.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                        }
+                        Text(openButtonTitle)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(payType == PGProtocol.payTypeWeChat ? .green : Color.accentColor)
-                .disabled(switching || (!handoff.canOpen && !canUseWeChatAppPay))
+                .buttonStyle(CapsuleButtonStyle(
+                    tint: AppPalette.accent,
+                    fillsWidth: true,
+                    height: 56,
+                    font: .headline
+                ))
+                .disabled(paying || switching || !canUseDirectPrimary)
+                .opacity(paying || switching || !canUseDirectPrimary ? 0.5 : 1)
+            }
 
+            Button {
+                Task { await refreshStatus() }
+            } label: {
+                HStack(spacing: 8) {
+                    if switching {
+                        ProgressView()
+                            .tint(AppPalette.accent)
+                    } else {
+                        Image(systemName: "checkmark.circle")
+                    }
+                    Text("我付好了，查状态")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(AppPalette.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 48)
+                    .background(AppPalette.accent.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(paying || switching)
+            .opacity(paying || switching ? 0.5 : 1)
+
+            Menu {
                 Button {
                     UIPasteboard.general.string = current.prepayParam
-                    alertMessage = "支付串已复制（\(current.prepayParam.count) 字符）"
+                    alertMessage = "支付信息已复制（\(current.prepayParam.count) 字符）"
                 } label: {
                     Label("复制支付串", systemImage: "doc.on.doc")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .disabled(current.prepayParam.isEmpty)
 
                 if isWeChatPayType {
                     Button {
                         generateWeChatLink()
                     } label: {
                         Label("生成微信支付链接", systemImage: "link")
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(current.prepayParam.isEmpty || switching)
+                    .disabled(current.prepayParam.isEmpty)
                 }
-            }
 
-            Button {
-                Task { await refreshStatus() }
-            } label: {
-                Label("我付好了，查状态", systemImage: "checkmark.circle")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .tint(.green)
-
-            HStack(spacing: 10) {
                 Button {
                     Task { await reprepare() }
                 } label: {
-                    Label("重新取支付串", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
+                    Label("重新获取支付信息", systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.bordered)
-
-                Button(role: .destructive) {
-                    Task { await cancelOrder() }
-                } label: {
-                    Label("撤销订单", systemImage: "xmark.circle")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
+            } label: {
+                Label("更多", systemImage: "ellipsis.circle")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 16)
+                    .contentShape(Rectangle())
             }
+            .disabled(paying || switching)
+            .opacity(paying || switching ? 0.45 : 1)
+        }
+        .padding(.top, 4)
+    }
+
+    private func infoLine(_ title: String, _ value: String, monospaced: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value.isEmpty ? "—" : value)
+                .font(monospaced ? .system(.footnote, design: .monospaced) : .footnote.weight(.medium))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(2)
         }
     }
 

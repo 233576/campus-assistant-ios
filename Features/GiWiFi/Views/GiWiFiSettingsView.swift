@@ -28,6 +28,7 @@ struct GiWiFiSettingsView: View {
                 customProfileSection
                 aboutSection
             }
+            .listStyle(.insetGrouped)
             .appFormBackground()
             .navigationTitle("校园网设置")
             .navigationBarTitleDisplayMode(.inline)
@@ -59,6 +60,7 @@ struct GiWiFiSettingsView: View {
             } label: {
                 Label("账号管理", systemImage: "person.2")
             }
+            .listRowSeparator(.hidden)
         } footer: {
             Text(store.accounts.isEmpty
                  ? "添加校园网账号，支持多个账号切换登录。"
@@ -73,15 +75,18 @@ struct GiWiFiSettingsView: View {
                     Label(kind.title, systemImage: kind.symbol).tag(kind)
                 }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(AppPalette.accent)
+            .listRowSeparator(.hidden)
 
             LabeledContent("上报值") {
                 Text(store.currentProfile.staModel)
                     .font(.footnote.monospaced())
                     .multilineTextAlignment(.trailing)
             }
+            .listRowSeparator(.hidden)
             LabeledContent("btype / staType", value: "\(store.currentProfile.btype) · \(store.currentProfile.staType)")
+                .listRowSeparator(.hidden)
         } header: {
             Text("上报设备")
         } footer: {
@@ -97,11 +102,14 @@ struct GiWiFiSettingsView: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit { applyPortal() }
+                .listRowSeparator(.hidden)
             Button("保存 Portal 站点") { applyPortal() }
+                .listRowSeparator(.hidden)
             Button("恢复默认站点") {
                 portal = GiWifiProtocol.defaultPortal
                 applyPortal()
             }
+            .listRowSeparator(.hidden)
         } header: {
             Text("Portal 站点")
         } footer: {
@@ -115,7 +123,9 @@ struct GiWiFiSettingsView: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit { applyNasName() }
+                .listRowSeparator(.hidden)
             Button("保存网关名") { applyNasName() }
+                .listRowSeparator(.hidden)
         } header: {
             Text("网关名 nasName")
         } footer: {
@@ -131,14 +141,25 @@ struct GiWiFiSettingsView: View {
             ), in: 1...3) {
                 LabeledContent("service_type", value: "\(store.settings.serviceType)")
             }
+            .listRowSeparator(.hidden)
             LabeledContent("设备标识 appUuid") {
                 Text("…\(store.settings.appUuid.suffix(9))")
                     .font(.footnote.monospaced())
                     .foregroundStyle(.secondary)
             }
-            Button("重新生成 appUuid", role: .destructive) {
+            .listRowSeparator(.hidden)
+            Button(role: .destructive) {
                 confirmingReset = true
+            } label: {
+                Label("重新生成 appUuid", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(AppPalette.red, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
+            .buttonStyle(.plain)
+            .listRowSeparator(.hidden)
         } header: {
             Text("协议参数")
         } footer: {
@@ -152,16 +173,21 @@ struct GiWiFiSettingsView: View {
                 get: { store.settings.autoReconnect },
                 set: { store.setAutoReconnect($0) }
             ))
+            .tint(AppPalette.accent)
+            .listRowSeparator(.hidden)
             Toggle("设备冲突时自动换绑", isOn: Binding(
                 get: { store.settings.autoRebind },
                 set: { value in store.updateSettings { $0.autoRebind = value } }
             ))
+            .tint(AppPalette.accent)
+            .listRowSeparator(.hidden)
             Stepper(value: Binding(
                 get: { Int(store.settings.reconnectInterval) },
                 set: { value in store.updateSettings { $0.reconnectInterval = Double(value) } }
             ), in: 10...300, step: 5) {
                 LabeledContent("检查间隔", value: "\(Int(store.settings.reconnectInterval)) 秒")
             }
+            .listRowSeparator(.hidden)
         }
     }
 
@@ -171,9 +197,11 @@ struct GiWiFiSettingsView: View {
                 Text("没有自定义机型。内置的手机 / 平板 / 电脑已经够用，需要特定型号再来这里加。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
             } else {
                 ForEach(store.customProfiles) { profile in
                     profileRow(profile)
+                        .listRowSeparator(.hidden)
                 }
             }
             Button {
@@ -187,6 +215,7 @@ struct GiWiFiSettingsView: View {
             } label: {
                 Label("新建自定义机型", systemImage: "plus")
             }
+            .listRowSeparator(.hidden)
         } header: {
             Text("自定义机型")
         }
@@ -236,9 +265,11 @@ struct GiWiFiSettingsView: View {
     private var aboutSection: some View {
         Section("关于") {
             LabeledContent("版本", value: Self.appVersion)
+                .listRowSeparator(.hidden)
             Link(destination: URL(string: "https://github.com/Mhenwa/xGiWifi")!) {
                 Label("参考实现 xGiWifi（Dart/Flutter）", systemImage: "arrow.up.right.square")
             }
+            .listRowSeparator(.hidden)
         }
     }
 

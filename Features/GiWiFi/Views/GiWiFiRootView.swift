@@ -134,7 +134,7 @@ struct GiWiFiRootView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.45), in: Capsule())
+                    .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.secondary.opacity(0.45))
@@ -165,13 +165,13 @@ struct GiWiFiRootView: View {
                         icon: "shield.lefthalf.filled",
                         title: "自动守护",
                         value: store.settings.autoReconnect ? "已开启" : "已关闭",
-                        tint: store.settings.autoReconnect ? AppPalette.green : Color.secondary
+                        tint: store.settings.autoReconnect ? AppPalette.accent : Color.secondary
                     )
                     infoChip(
                         icon: store.currentProfile.kind.symbol,
                         title: "上报设备",
                         value: store.currentProfile.kind.title,
-                        tint: AppPalette.violet
+                        tint: Color.secondary
                     )
                 }
             }
@@ -187,7 +187,7 @@ struct GiWiFiRootView: View {
 
             if store.state == .online {
                 Circle()
-                    .stroke(AppPalette.green.opacity(0.4), lineWidth: 10)
+                    .stroke(AppPalette.accent.opacity(0.32), lineWidth: 10)
                     .frame(width: 146, height: 146)
                     .scaleEffect(pulse ? 1.2 : 1.0)
                     .opacity(pulse ? 0.0 : 0.7)
@@ -196,32 +196,19 @@ struct GiWiFiRootView: View {
             if !isRingIdle {
                 Circle()
                     .trim(from: 0, to: progress)
-                    .stroke(
-                        LinearGradient(
-                            colors: ringGradientColors,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        style: StrokeStyle(lineWidth: 14, lineCap: .round)
-                    )
+                    .stroke(ringColor, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                     .frame(width: 152, height: 152)
                     .rotationEffect(.degrees(-90))
                     .animation(.easeInOut(duration: 0.55), value: progress)
             }
 
-            VStack(spacing: 5) {
+            VStack(spacing: 8) {
                 Image(systemName: symbol)
                     .font(.system(size: 27, weight: .semibold))
                     .foregroundStyle(stateColor)
                 Text(store.state.title)
                     .font(.headline)
                     .foregroundStyle(.primary)
-                Text(statusCaption)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(statusCaptionColor)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(statusCaptionColor.opacity(0.10), in: Capsule())
             }
         }
         .frame(width: 178, height: 178)
@@ -246,10 +233,10 @@ struct GiWiFiRootView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.38), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
         }
     }
 
@@ -309,7 +296,7 @@ struct GiWiFiRootView: View {
                         } label: {
                             Image(systemName: "safari")
                         }
-                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.accentBlue, size: 46))
+                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.accent, size: 46))
                         .accessibilityLabel("内置网页")
 
                         Button {
@@ -317,7 +304,7 @@ struct GiWiFiRootView: View {
                         } label: {
                             Image(systemName: "text.insert")
                         }
-                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.violet, size: 46))
+                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.accent, size: 46))
                         .disabled(store.state == .connecting)
                         .opacity(store.state == .connecting ? 0.45 : 1)
                         .accessibilityLabel("网页表单登录")
@@ -376,10 +363,10 @@ struct GiWiFiRootView: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 11)
-                    .background(Color.white.opacity(0.38), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.65), lineWidth: 1)
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
                     }
                 }
                 .buttonStyle(.plain)
@@ -410,13 +397,13 @@ struct GiWiFiRootView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
             .background(
-                selected ? AppPalette.accent.opacity(0.13) : Color.white.opacity(0.36),
+                selected ? AppPalette.accent.opacity(0.12) : Color(uiColor: .tertiarySystemFill),
                 in: RoundedRectangle(cornerRadius: 16, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(
-                        selected ? AppPalette.accent.opacity(0.55) : Color.white.opacity(0.65),
+                        selected ? AppPalette.accent.opacity(0.36) : Color.primary.opacity(0.06),
                         lineWidth: 1
                     )
             }
@@ -440,19 +427,14 @@ struct GiWiFiRootView: View {
                     HStack(spacing: 12) {
                         AppIconBadge(
                             systemName: store.currentProfile.kind.symbol,
-                            tint: AppPalette.violet,
+                            tint: store.currentProfile.kind == .phone ? AppPalette.accent : Color.secondary,
                             size: 40
                         )
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(deviceSummary)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Text(store.currentProfile.name)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(deviceSummary)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 12, weight: .semibold))
@@ -466,14 +448,10 @@ struct GiWiFiRootView: View {
 
                 if showDeviceDetails {
                     Divider()
-                        .opacity(0.35)
+                        .opacity(0.15)
                         .padding(.vertical, 12)
 
                     VStack(spacing: 10) {
-                        detailRow(
-                            "设备档案",
-                            value: "\(store.currentProfile.kind.title) · \(store.currentProfile.staModel)"
-                        )
                         detailRow(
                             "服务端 MAC",
                             value: store.serverMac.isEmpty ? "未获取" : store.serverMac,
@@ -495,7 +473,7 @@ struct GiWiFiRootView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
@@ -527,7 +505,7 @@ struct GiWiFiRootView: View {
             HStack(spacing: 12) {
                 AppIconBadge(
                     systemName: "shield.lefthalf.filled",
-                    tint: store.settings.autoReconnect ? AppPalette.green : Color.secondary,
+                    tint: store.settings.autoReconnect ? AppPalette.accent : Color.secondary,
                     size: 42
                 )
                 VStack(alignment: .leading, spacing: 3) {
@@ -586,8 +564,8 @@ struct GiWiFiRootView: View {
 
     private var stateColor: Color {
         switch store.state {
-        case .online: return AppPalette.green
-        case .checking, .connecting: return AppPalette.accentBlue
+        case .online: return AppPalette.accent
+        case .checking, .connecting: return AppPalette.accent
         case .failed: return AppPalette.red
         case .offline, .idle: return Color.secondary
         }
@@ -616,35 +594,17 @@ struct GiWiFiRootView: View {
     }
 
     private var ringTrackColor: Color {
-        isRingIdle ? Color.secondary.opacity(0.24) : Color.white.opacity(0.55)
+        Color.primary.opacity(0.08)
     }
 
-    private var ringGradientColors: [Color] {
+    private var ringColor: Color {
         switch store.state {
-        case .online:
-            return [AppPalette.green, AppPalette.accent]
+        case .online, .checking, .connecting:
+            return AppPalette.accent
         case .failed:
-            return [AppPalette.red.opacity(0.8), AppPalette.orange]
-        default:
-            return [AppPalette.accentBlue, AppPalette.accent]
-        }
-    }
-
-    private var statusCaption: String {
-        switch store.state {
-        case .online: return "在线"
-        case .checking, .connecting: return "连接中"
-        case .failed: return "认证失败"
-        case .offline, .idle: return "离线"
-        }
-    }
-
-    private var statusCaptionColor: Color {
-        switch store.state {
-        case .online: return AppPalette.green
-        case .checking, .connecting: return AppPalette.accentBlue
-        case .failed: return AppPalette.red
-        case .offline, .idle: return Color.secondary
+            return AppPalette.red
+        case .offline, .idle:
+            return Color.secondary
         }
     }
 

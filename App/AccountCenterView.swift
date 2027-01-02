@@ -17,8 +17,7 @@ struct AccountCenterView: View {
 
     private var giWiFiStateColor: Color {
         switch giWiFiStore.state {
-        case .online: return AppPalette.green
-        case .checking, .connecting: return AppPalette.accentBlue
+        case .online, .checking, .connecting: return AppPalette.accent
         case .failed: return AppPalette.red
         case .offline, .idle: return Color.secondary
         }
@@ -80,7 +79,7 @@ struct AccountCenterView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("账号中心")
                     .font(.headline)
-                Text("统一查看和退出两个模块的本机会话；后端凭证仍由各自模块独立保存。")
+                Text("管理洗衣机与校园网账号")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -101,8 +100,11 @@ struct AccountCenterView: View {
                         size: 44
                     )
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(washingStore.loggedIn ? "已登录" : "未登录")
-                            .font(.headline)
+                        HStack(spacing: 6) {
+                            AppStatusDot(isActive: washingStore.loggedIn)
+                            Text(washingStore.loggedIn ? "已登录" : "未登录")
+                                .font(.headline)
+                        }
                         if washingStore.loggedIn {
                             Text("手机号 \(washingStore.phoneText)")
                                 .font(.subheadline)
@@ -119,28 +121,19 @@ struct AccountCenterView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    Spacer(minLength: 0)
-                }
-
-                HStack(spacing: 10) {
-                    Button {
-                        selectedTab = .washingMachine
-                    } label: {
-                        Label("进入洗衣机", systemImage: "arrow.right.circle.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 46))
-
+                    Spacer(minLength: 8)
                     if washingStore.loggedIn {
-                        Button(role: .destructive) {
-                            confirmWashingLogout = true
-                        } label: {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
-                        }
-                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.red, size: 46))
-                        .accessibilityLabel("退出洗衣机会话")
+                        logoutTextButton(action: { confirmWashingLogout = true }, accessibility: "退出洗衣机会话")
                     }
                 }
+
+                Button {
+                    selectedTab = .washingMachine
+                } label: {
+                    Label("进入洗衣机", systemImage: "arrow.right.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 46))
             }
             .glassCard(cornerRadius: 26, padding: 18)
         }
@@ -157,16 +150,14 @@ struct AccountCenterView: View {
                         size: 44
                     )
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(giWiFiStore.currentAccountName)
-                            .font(.headline)
                         HStack(spacing: 6) {
-                            Circle()
-                                .fill(giWiFiStateColor)
-                                .frame(width: 7, height: 7)
-                            Text("状态：\(giWiFiStore.state.title)")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(giWiFiStateColor)
+                            AppStatusDot(isActive: giWiFiStore.state == .online)
+                            Text(giWiFiStore.accounts.isEmpty ? "未添加账号" : giWiFiStore.currentAccountName)
+                                .font(.headline)
                         }
+                        Text("状态：\(giWiFiStore.state.title)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(giWiFiStore.state == .online ? AppPalette.accent : .secondary)
                         if !giWiFiStore.detail.isEmpty {
                             Text(giWiFiStore.detail)
                                 .font(.footnote)
@@ -177,28 +168,19 @@ struct AccountCenterView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 0)
-                }
-
-                HStack(spacing: 10) {
-                    Button {
-                        selectedTab = .giWiFi
-                    } label: {
-                        Label("进入校园网", systemImage: "arrow.right.circle.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 46))
-
+                    Spacer(minLength: 8)
                     if giWiFiHasSession {
-                        Button(role: .destructive) {
-                            confirmGiWiFiLogout = true
-                        } label: {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
-                        }
-                        .buttonStyle(GlassIconButtonStyle(tint: AppPalette.red, size: 46))
-                        .accessibilityLabel("退出校园网当前账号")
+                        logoutTextButton(action: { confirmGiWiFiLogout = true }, accessibility: "退出校园网当前账号")
                     }
                 }
+
+                Button {
+                    selectedTab = .giWiFi
+                } label: {
+                    Label("进入校园网", systemImage: "arrow.right.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 46))
             }
             .glassCard(cornerRadius: 26, padding: 18)
         }
@@ -217,10 +199,10 @@ struct AccountCenterView: View {
                         .foregroundStyle(AppPalette.red)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
-                        .background(Color.white.opacity(0.42), in: Capsule())
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
                         .overlay {
                             Capsule()
-                                .strokeBorder(AppPalette.red.opacity(0.24), lineWidth: 1)
+                                .strokeBorder(AppPalette.red.opacity(0.18), lineWidth: 1)
                         }
                 }
                 .buttonStyle(.plain)
@@ -234,5 +216,17 @@ struct AccountCenterView: View {
             }
             .glassCard(cornerRadius: 24, padding: 16)
         }
+    }
+
+    private func logoutTextButton(action: @escaping () -> Void, accessibility: String) -> some View {
+        Button(action: action) {
+            Text("退出")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibility)
     }
 }

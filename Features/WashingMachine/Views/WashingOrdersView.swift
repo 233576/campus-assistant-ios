@@ -9,39 +9,10 @@ struct WashingOrdersView: View {
     var body: some View {
         List {
             if let pending = store.pending {
-                Section("待支付") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Label("待支付", systemImage: "exclamationmark.triangle.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(.orange)
-                            Spacer()
-                            Text(pending.price.isEmpty ? "—" : "¥\(pending.price)")
-                                .font(.headline)
-                                .foregroundStyle(.orange)
-                        }
-                        Text(pending.machineName.isEmpty ? pending.orderId : pending.machineName)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
-                            Button {
-                                Task { await store.checkPendingPayment() }
-                            } label: {
-                                Text("我付好了")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.orange)
-
-                            Button(role: .destructive) {
-                                Task { await store.cancelPending() }
-                            } label: {
-                                Text("撤销")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                    }
+                Section {
+                    pendingCard(pending)
+                } header: {
+                    Text("待支付")
                 }
             }
 
@@ -59,13 +30,15 @@ struct WashingOrdersView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
+                    .listRowSeparator(.hidden)
                 }
             } else {
-                Section("订单（\(store.orders.count)）") {
-                    ForEach(Array(store.orders.enumerated()), id: \.element.id) { index, order in
-                        if index > 0 { Divider() }
+                Section {
+                    ForEach(Array(store.orders.enumerated()), id: \.element.id) { _, order in
                         orderRow(order)
                     }
+                } header: {
+                    Text("订单（\(store.orders.count)）")
                 }
             }
         }
@@ -104,20 +77,71 @@ struct WashingOrdersView: View {
         }
     }
 
-    private func orderRow(_ order: PGOrder) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(order.title)
+    private func pendingCard(_ pending: WashingPendingPayment) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(pending.machineName.isEmpty ? pending.orderId : pending.machineName)
                         .font(.headline)
-                    Text(subtitle(order))
+                        .lineLimit(2)
+                    Label(PGProtocol.payTitle(pending.payType), systemImage: "creditcard")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text(order.displayStatusText)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(statusColor(order.status))
+                Spacer(minLength: 8)
+                Text(pending.price.isEmpty ? "—" : "¥\(pending.price)")
+                    .font(.title3.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(AppPalette.orange)
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    Task { await store.checkPendingPayment() }
+                } label: {
+                    Text("我付好了，查状态")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 42))
+
+                Button(role: .destructive) {
+                    Task { await store.cancelPending() }
+                } label: {
+                    Text("撤销")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppPalette.red)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 42)
+                        .background(AppPalette.red.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 6)
+        .listRowSeparator(.hidden)
+    }
+
+    private func orderRow(_ order: PGOrder) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(order.title)
+                        .font(.headline)
+                        .lineLimit(2)
+                    if !order.createTime.isEmpty {
+                        Text(order.createTime)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 6) {
+                    statusTag(order)
+                    Text(order.amountText)
+                        .font(.headline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                }
             }
 
             if order.isRunning(now: store.now) {
@@ -126,7 +150,7 @@ struct WashingOrdersView: View {
                         Text(order.remainingText(now: store.now))
                             .font(.system(size: 24, weight: .semibold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(AppPalette.accent)
                         Text("后洗好")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -136,19 +160,28 @@ struct WashingOrdersView: View {
                             .foregroundStyle(.secondary)
                     }
                     ProgressView(value: min(max(order.progress(now: store.now), 0), 1))
+                        .tint(AppPalette.accent)
                 }
             }
 
-            HStack(spacing: 10) {
-                Text(order.amountText)
-                    .font(.headline)
+            HStack(spacing: 6) {
+                Text(shortOrderNo(order))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 if !order.shopName.isEmpty {
+                    Text("·")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                     Text(order.shopName)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 0)
+                Text("#\(order.status)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.tertiary)
             }
 
             if order.isUnpaid {
@@ -156,32 +189,46 @@ struct WashingOrdersView: View {
                     cancelling = order
                 } label: {
                     Text("撤销订单")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppPalette.red)
                         .frame(maxWidth: .infinity)
+                        .frame(minHeight: 42)
+                        .background(AppPalette.red.opacity(0.08), in: Capsule())
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
+        .listRowSeparator(.hidden)
     }
 
-    /// 时间 + 订单号 + 原始状态码，方便对着服务端核状态。
-    private func subtitle(_ order: PGOrder) -> String {
-        var parts: [String] = []
-        if !order.createTime.isEmpty { parts.append(order.createTime) }
-        if !order.orderNo.isEmpty { parts.append(order.orderNo) }
-        parts.append("#\(order.status)")
-        return parts.joined(separator: " · ")
+    private func statusTag(_ order: PGOrder) -> some View {
+        let style = statusStyle(order)
+        return Text(order.displayStatusText)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(style.foreground)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(style.background, in: Capsule())
     }
 
-    private func statusColor(_ status: Int) -> Color {
-        switch status {
-        case 0: return .orange
-        case 1: return .secondary
-        case 2: return Color.accentColor
-        case 3: return .green
-        case 4: return .secondary
-        case 5, 6: return .purple
-        default: return .secondary
+    private func statusStyle(_ order: PGOrder) -> (foreground: Color, background: Color) {
+        if order.displayStatusText.contains("超时") {
+            return (AppPalette.red, AppPalette.red.opacity(0.10))
         }
+        switch order.status {
+        case 0:
+            return (AppPalette.orange, AppPalette.orange.opacity(0.12))
+        case 2, 3:
+            return (AppPalette.accent, AppPalette.accent.opacity(0.12))
+        default:
+            return (.secondary, Color.secondary.opacity(0.10))
+        }
+    }
+
+    private func shortOrderNo(_ order: PGOrder) -> String {
+        let raw = order.orderNo.isEmpty ? order.id : order.orderNo
+        guard raw.count > 10 else { return raw }
+        return "\(raw.prefix(4))...\(raw.suffix(3))"
     }
 }

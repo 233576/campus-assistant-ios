@@ -11,7 +11,7 @@ struct WashingProgressCard: View {
 
     private var remaining: TimeInterval { order.remaining(now: now) }
     private var isDone: Bool { remaining <= 0 }
-    private var tint: Color { isDone ? AppPalette.green : AppPalette.accentBlue }
+    private var tint: Color { isDone ? AppPalette.green : AppPalette.accent }
     private var fraction: Double { min(max(order.progress(now: now), 0), 1) }
 
     var body: some View {
@@ -51,7 +51,7 @@ struct WashingProgressCard: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.52), in: Capsule())
+                    .background(Color.gray.opacity(0.12), in: Capsule())
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -71,7 +71,7 @@ struct WashingProgressCard: View {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.58))
+                        .fill(Color.gray.opacity(0.14))
                     Capsule()
                         .fill(
                             LinearGradient(
