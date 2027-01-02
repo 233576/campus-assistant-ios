@@ -19,6 +19,12 @@ struct AppShell: View {
                 }
                 .tag(AppTab.giWiFi)
 
+            CourseGrabRootView()
+                .tabItem {
+                    Label(AppTab.courseGrab.title, systemImage: AppTab.courseGrab.systemImage)
+                }
+                .tag(AppTab.courseGrab)
+
             AccountCenterView(selectedTab: $selectedTab)
                 .tabItem {
                     Label(AppTab.account.title, systemImage: AppTab.account.systemImage)
