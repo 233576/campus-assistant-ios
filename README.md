@@ -44,7 +44,7 @@ bash scripts/ci/build-unsigned.sh
 
 构建完成后会生成 `CampusAssistant-unsigned.ipa`，以及用于核对的 `ipa-listing.txt`。完整 CI 位于 `.github/workflows/ios-unsigned.yml`。
 
-最新代码验证：微信 App/JSAPI 兼容修正构建 run `53234153863` 已通过（commit `47d6333f67319a25c19527beed4d3c13c69e8b0a`），产物 SHA-256 `35e2b2546f2b22671ae9d21267f28cfd14995a3da2c45fc175003dd6dc9c230c`。该结果证明代码已编译打包，不代表微信受理兼容链接或原生支付已在真机到账；本轮 XCTest 未在 CI 运行。
+最新代码验证：微信支付渠道修正构建 run `53238782058` 已通过（commit `1de0a7e41cef94553ec2d89c71464d7a79fc2fcd`，attempt 2），产物 SHA-256 `504e7ecd53f8fb052d0166522e20d78aeecfe8b800b81ab6183e9731b554c764`。该结果证明代码已编译打包，不代表微信受理兼容链接或原生支付已在真机到账；本轮 XCTest 未在 CI 运行。
 
 微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
 
@@ -52,6 +52,6 @@ bash scripts/ci/build-unsigned.sh
 
 ## 已知限制
 
-- 微信原生 `PayReq` 要求服务端返回完整的移动应用 App 支付参数；当前抓到的支付串多为小程序 JSAPI 参数，只能尝试兼容链接。
+- 微信官方 IPA 只在 `payType == 32` 的 `prepayParam` 上进入原生 App 支付；如果服务端对 32 也只返回 JSAPI 或兼容链接，客户端会尝试回退，但原生支付仍不会成立。
 - 稳定日用还需要签名、`associated-domains` 权限、微信开放平台登记与有效的 AASA；未签名包无法完成系统级回跳。
 - 完整配置和限制见 [WECHAT-PAYMENT.md](WECHAT-PAYMENT.md)。

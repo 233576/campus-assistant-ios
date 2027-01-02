@@ -101,10 +101,10 @@
 
 ## 已完成的构建验证
 
-- **本轮兼容修正构建**：GitHub Actions run [`53234153863`](https://github.com/233576/campus-assistant-ios/actions/runs/53234153863)（commit `47d6333f67319a25c19527beed4d3c13c69e8b0a`，attempt 1）全部步骤成功，`** BUILD SUCCEEDED **`。
-  - 产物：`CampusAssistant-unsigned.ipa`，1,382,099 字节，SHA-256 `35e2b2546f2b22671ae9d21267f28cfd14995a3da2c45fc175003dd6dc9c230c`。
+- **本轮 payType 32 修复构建**：GitHub Actions run [`53238782058`](https://github.com/233576/campus-assistant-ios/actions/runs/53238782058)（commit `1de0a7e41cef94553ec2d89c71464d7a79fc2fcd`，attempt 2）全部步骤成功，`** BUILD SUCCEEDED **`。attempt 1 因排队期间未分配到 `macos-latest` runner 被取消，尚未开始编译。
+  - 产物：`CampusAssistant-unsigned.ipa`，1,383,878 字节，SHA-256 `504e7ecd53f8fb052d0166522e20d78aeecfe8b800b81ab6183e9731b554c764`。
   - 解包核对：`verify_ipa.py` 返回 `PASS`；arm64 真机架构，最低 iOS 16.0，无 `_CodeSignature` 与描述文件；`Info.plist` 中 `CFBundleIdentifier=com.lnedu.campusassistant`、`WeChatAppID=wxfe32bf17aed1de7a`、`WeChatUniversalLink=https://h5.qiekj.com/`，URL Scheme 已展开；二进制中包含 `weixin://wap/pay` 与 `WXApi`，`Assets.car` 存在。
-  - 流程核对：本轮采用与胖乖 1.0.21/1.0.22 对齐的四组 wap 候选、服务端原 `appid` 保留/缺失时补 `wxd1eab8ed00ec3c5b`、移除 `isWXAppInstalled` 预检与注册门禁；是否被微信受理与能否到账仍需真机确认。
+  - 流程核对：微信支付默认请求 `payType = 32`；只有 32 的支付串会构造原生 `PayReq`，31 仅作为取不到 32 支付串时的兼容回退。官方胖乖 1.0.19 IPA 的静态证据见 `../campus-assistant-ios-analysis/WECHAT-PAYMENT-OFFICIAL-IPA.md`；服务端对 32 是否返回完整 App 参数、是否被微信受理与能否到账仍需真实订单和真机确认。
   - 说明：XCTest 9 项协议测试未在 CI 运行（本机无 Xcode，CI 仅构建 App target），构建通过不等于单测通过。
 - 历史构建：
   - run `53160071823`（commit `a11954a2a640822f1b03569c0e7da255c0c72805`，attempt 3）成功验证了 `weixin://wap/pay` 兼容回退；
