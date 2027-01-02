@@ -250,7 +250,8 @@ final class RSAKeyTests: XCTestCase {
             XCTAssertEqual((error as? ElytraError)?.kind, .rsa)
         }
         XCTAssertThrowsError(try RSAKey.encrypt(password: "x", modulusBase64: "%%%", exponentBase64: "AQAB")) { error in
-            XCTAssertEqual((error as? ElytraError)?.kind, .rsa)
+            // 非法 Base64 字符应在解码阶段失败，而不是被误判成结构无效的 RSA 公钥。
+            XCTAssertEqual((error as? ElytraError)?.kind, .base64Decode)
         }
     }
 }
