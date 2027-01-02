@@ -2,6 +2,7 @@
 *.xcodeproj/
 *.xcworkspace/
 BuildSupport/Generated/Info.plist
+BuildSupport/Generated/CampusWidget-Info.plist
 # Official WeChat OpenSDK is downloaded and checksum-verified by the build script.
 Vendor/WechatOpenSDK.xcframework/
 

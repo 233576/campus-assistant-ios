@@ -37,6 +37,8 @@ targets:
       - framework: Vendor/WechatOpenSDK.xcframework
         embed: false
         codeSign: false
+      - target: CampusWidget
+        embed: true
     info:
       path: BuildSupport/Generated/Info.plist
       properties:
@@ -49,6 +51,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: zh-Hans
         LSRequiresIPhoneOS: true
+        NSSupportsLiveActivities: true
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         UIRequiredDeviceCapabilities:
@@ -94,9 +97,38 @@ targets:
           - -lz
           - -lsqlite3
           - -lc++
-      configs:
-        Release:
-          CODE_SIGN_ENTITLEMENTS: BuildSupport/CampusAssistant.entitlements
+        CODE_SIGN_ENTITLEMENTS: BuildSupport/CampusAssistant.entitlements
+
+  CampusWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Widget
+    info:
+      path: BuildSupport/Generated/CampusWidget-Info.plist
+      properties:
+        CFBundleDisplayName: 校园助手小组件
+        CFBundleName: CampusWidget
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundlePackageType: "XPC!"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: zh-Hans
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lnedu.campusassistant.CampusWidget
+        PRODUCT_NAME: CampusWidget
+        INFOPLIST_FILE: BuildSupport/Generated/CampusWidget-Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: BuildSupport/CampusWidget.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SUPPORTS_MACCATALYST: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
 
   CampusAssistantTests:
     type: bundle.unit-test

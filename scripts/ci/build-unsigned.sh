@@ -12,6 +12,8 @@ APP_DISPLAY_NAME="校园助手"
 APP_VERSION="1.0.0"
 MIN_IOS="16.0"
 IPA_NAME="CampusAssistant-unsigned.ipa"
+WIDGET_NAME="CampusWidget"
+WIDGET_BUNDLE_ID="com.lnedu.campusassistant.CampusWidget"
 
 BUILD_DIR="$ROOT_DIR/build"
 APP_PATH="$BUILD_DIR/Build/Products/Release-iphoneos/$APP_NAME.app"
@@ -77,6 +79,28 @@ assert_app_fields() {
   echo "No _CodeSignature directory or embedded mobileprovision found."
 }
 
+assert_live_activity_configuration() {
+  local app="$1"
+  local widget="$app/PlugIns/$WIDGET_NAME.appex"
+  local plist="$widget/Info.plist"
+
+  [[ -d "$widget" ]] || fail "缺少 Widget Extension: $widget"
+  [[ -f "$plist" ]] || fail "缺少 $plist"
+  [[ -f "$widget/$WIDGET_NAME" ]] || fail "缺少扩展可执行文件 $widget/$WIDGET_NAME"
+
+  assert_plist_value "App Info.plist" "NSSupportsLiveActivities" "true" "$app/Info.plist"
+  assert_plist_value "CampusWidget Info.plist" "CFBundleIdentifier" "$WIDGET_BUNDLE_ID" "$plist"
+  assert_plist_value "CampusWidget Info.plist" "MinimumOSVersion" "$MIN_IOS" "$plist"
+  assert_plist_value "CampusWidget Info.plist" "NSExtension.NSExtensionPointIdentifier" "com.apple.widgetkit-extension" "$plist"
+
+  local widget_archs
+  widget_archs="$(lipo -archs "$widget/$WIDGET_NAME")"
+  printf 'CampusWidget binary architectures: %s\n' "$widget_archs"
+  [[ " $widget_archs " == *" arm64 "* ]] || fail "CampusWidget 二进制不包含 arm64: $widget_archs"
+  [[ "$widget_archs" != *"x86_64"* ]] || fail "CampusWidget 二进制包含模拟器架构 x86_64: $widget_archs"
+  [[ "$widget_archs" != *"arm64-simulator"* ]] || fail "CampusWidget 二进制包含模拟器架构: $widget_archs"
+}
+
 log "Environment"
 uname -a
 sw_vers
@@ -132,6 +156,7 @@ xcodebuild \
 
 log "Verify built .app"
 assert_app_fields "$APP_PATH"
+assert_live_activity_configuration "$APP_PATH"
 
 log "Create Payload and IPA"
 mkdir -p "$PACKAGE_DIR/Payload"
@@ -147,6 +172,7 @@ log "List IPA entries"
 unzip -l "$IPA_NAME" | tee "$LISTING_PATH"
 grep -q "Payload/$APP_NAME.app/Info.plist" "$LISTING_PATH" || fail "IPA 缺少 Info.plist"
 grep -q "Payload/$APP_NAME.app/$APP_NAME" "$LISTING_PATH" || fail "IPA 缺少可执行文件"
+grep -Fq "Payload/$APP_NAME.app/PlugIns/$WIDGET_NAME.appex/Info.plist" "$LISTING_PATH" || fail "IPA 缺少 CampusWidget 扩展"
 if grep -q "_CodeSignature" "$LISTING_PATH"; then
   fail "IPA 包含 _CodeSignature"
 fi
@@ -161,6 +187,7 @@ unzip -q "$IPA_NAME" -d "$VERIFY_DIR"
 EXTRACTED_APP="$VERIFY_DIR/Payload/$APP_NAME.app"
 [[ -d "$EXTRACTED_APP" ]] || fail "解包后缺少 $EXTRACTED_APP"
 assert_app_fields "$EXTRACTED_APP"
+assert_live_activity_configuration "$EXTRACTED_APP"
 rm -rf "$VERIFY_DIR"
 
 log "Result"
