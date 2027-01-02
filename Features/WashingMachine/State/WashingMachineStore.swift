@@ -663,30 +663,42 @@ final class WashingMachineStore: ObservableObject {
                                  detail: "余额支付失败：\(wallet.friendlyMessage)")
         }
 
-        // 微信渠道服务端只认 31；旧值 32 做一次兜底重试
-        var response = await client.prePay(orderNo: orderNo, payType: payType)
-        if payType == PGProtocol.payTypeWeChat, PGProtocol.deepPayParam(in: response.dataObject).isEmpty {
-            let retry = await client.prePay(orderNo: orderNo, payType: PGProtocol.payTypeWeChatLegacy)
-            if !PGProtocol.deepPayParam(in: retry.dataObject).isEmpty { response = retry }
+        // 官方 iOS 1.0.19 的微信原生支付主渠道是 32；即使是旧版本留下的 31
+        // 待支付订单，也先重新请求 32，取不到支付串时才用 31 兜底，并回报
+        // 实际取到支付串的渠道值。
+        var activePayType = payType
+        var response: PGResponse
+        if payType == PGProtocol.payTypeWeChat || payType == PGProtocol.payTypeWeChatLegacy {
+            activePayType = PGProtocol.payTypeWeChat
+            response = await client.prePay(orderNo: orderNo, payType: activePayType)
+            if !response.isUnauthorized, PGProtocol.deepPayParam(in: response.dataObject).isEmpty {
+                let retry = await client.prePay(orderNo: orderNo, payType: PGProtocol.payTypeWeChatLegacy)
+                if !PGProtocol.deepPayParam(in: retry.dataObject).isEmpty {
+                    response = retry
+                    activePayType = PGProtocol.payTypeWeChatLegacy
+                }
+            }
+        } else {
+            response = await client.prePay(orderNo: orderNo, payType: payType)
         }
-        lastPrepayRaw = "prePay(payType=\(payType))\n\(response.body)"
+        lastPrepayRaw = "prePay(payType=\(activePayType))\n\(response.body)"
         if response.isUnauthorized {
-            return PrePayOutcome(payType: payType, detail: "登录已失效，请重新登录后再试")
+            return PrePayOutcome(payType: activePayType, detail: "登录已失效，请重新登录后再试")
         }
         let param = PGProtocol.deepPayParam(in: response.dataObject)
         if response.ok, !param.isEmpty {
-            log("\(PGProtocol.payTitle(payType))支付串 \(param.count) 字符")
-            return PrePayOutcome(payType: payType, param: param, detail: "")
+            log("\(PGProtocol.payTitle(activePayType))支付串 \(param.count) 字符（payType=\(activePayType)）")
+            return PrePayOutcome(payType: activePayType, param: param, detail: "")
         }
         log("取支付串失败 → code=\(response.code) \(response.message)")
         log("原始响应：\(String(response.body.prefix(1200)))")
         let available = response.payTypeList
         if !available.isEmpty {
             let names = available.map { "\(PGProtocol.payTitle($0))" }.joined(separator: "、")
-            return PrePayOutcome(payType: payType,
+            return PrePayOutcome(payType: activePayType,
                                  detail: "这台机器只开通了：\(names)。换成那个方式再试。")
         }
-        return PrePayOutcome(payType: payType, detail: response.friendlyMessage)
+        return PrePayOutcome(payType: activePayType, detail: response.friendlyMessage)
     }
 
     /// 支付面板上的「立即支付」：扣余额。

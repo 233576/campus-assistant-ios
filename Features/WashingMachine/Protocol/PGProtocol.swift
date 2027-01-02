@@ -19,8 +19,11 @@ enum PGProtocol {
     /// 具体这台机器开了哪些，看 `/pay/ticket/getAvailablePayTypeList`。
     static let payTypeWallet = 2
     static let payTypeAlipay = 13
-    static let payTypeWeChat = 31          // 抓包实证：prePay 用 31 才回真实 prepayParam
-    static let payTypeWeChatLegacy = 32    // 旧渠道列表里出现的值，做兼容
+    // 官方胖乖 iOS 1.0.19：PaySheet 只在 payType == 32 时构造 WXApiObject.PayReq，
+    // PGProtocol.payTitle 也把 32 识别为“微信支付”。31 是另一条兼容/JSAPI 渠道，
+    // 只在 32 取不到支付串时兜底，不能拿它的参数直接发原生 PayReq。
+    static let payTypeWeChat = 32
+    static let payTypeWeChatLegacy = 31
     /// 胖乖小程序 AppID（抓自 h5.qiekj.com/skip 的 JSAPI 签名）。
     /// 微信 prepayParam 里不带 appid，拉起 weixin://wap/pay 时必须补上，
     /// 否则微信会报「商户传入的 appid 参数不正确」。

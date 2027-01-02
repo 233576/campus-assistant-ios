@@ -38,7 +38,9 @@ struct WashingPaySheet: View {
         payType == PGProtocol.payTypeWeChat || payType == PGProtocol.payTypeWeChatLegacy
     }
     private var weChatRequest: WeChatPayRequest? {
-        guard isWeChatPayType else { return nil }
+        // 官方胖乖 iOS 1.0.19 仅在 payType == 32 时使用 WXApi 原生 PayReq；
+        // 31 返回的是 JSAPI/兼容参数，只能走 wap、H5 或扫码，不能伪装成 App 支付参数。
+        guard payType == PGProtocol.payTypeWeChat else { return nil }
         return WeChatPayRequest(fields: PGProtocol.payFields(current.prepayParam))
     }
     private var canUseWeChatAppPay: Bool {
@@ -425,7 +427,7 @@ struct WashingPaySheet: View {
         openFallback(plan)
     }
 
-    /// 与胖乖 1.0.21 的拉起顺序一致：先逐个尝试 weixin://wap/pay 等兼容链接，
+    /// 与胖乖官方客户端的回退顺序一致：先逐个尝试 weixin://wap/pay 等兼容链接，
     /// 全部失败后再用 H5 网页兜底。
     private func openFallback(_ plan: PGProtocol.PayHandoff, originalError: String? = nil) {
         if !plan.schemes.isEmpty {
@@ -462,7 +464,7 @@ struct WashingPaySheet: View {
         if let serverAppId = request.serverAppId {
             if let config = config, config.appId == serverAppId {
                 if config.usesOfficialCompatibilityAppId,
-                   Bundle.main.bundleIdentifier != "com.qiekj.QEUser" {
+                   Bundle.main.bundleIdentifier != "com.pangguai.ios" {
                     return "将尝试通过官方 OpenSDK 拉起微信；当前使用胖乖官方移动应用 AppID。若微信提示 AppID/Bundle ID/签名不匹配，需要在微信开放平台为该 AppID 登记本应用的 Bundle ID 与 Universal Link。"
                 }
                 return "将通过微信官方 OpenSDK 发起支付；支付结果以服务端确认和“查状态”为准。"
@@ -471,7 +473,7 @@ struct WashingPaySheet: View {
         }
         if config != nil {
             if let config = config, config.usesOfficialCompatibilityAppId,
-               Bundle.main.bundleIdentifier != "com.qiekj.QEUser" {
+               Bundle.main.bundleIdentifier != "com.pangguai.ios" {
                 return "将尝试通过官方 OpenSDK 拉起微信；当前使用胖乖官方移动应用 AppID。若微信提示 AppID/Bundle ID/签名不匹配，需要在微信开放平台为该 AppID 登记本应用的 Bundle ID 与 Universal Link。"
             }
             return "将通过微信官方 OpenSDK 发起支付；支付结果以服务端确认和“查状态”为准。"

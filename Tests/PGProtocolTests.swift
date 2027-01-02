@@ -12,6 +12,13 @@ final class PGProtocolTests: XCTestCase {
     {"nonceStr":"n","package":"prepay_id=wx123","paySign":"TEST_SIGN","signType":"HMAC-SHA256","timeStamp":"1700000000"}
     """
 
+    func testOfficialWeChatPayChannelIsPrimaryWithLegacyFallback() {
+        XCTAssertEqual(PGProtocol.payTypeWeChat, 32, "胖乖官方 1.0.19 IPA 只在 payType=32 时发送原生 PayReq")
+        XCTAssertEqual(PGProtocol.payTypeWeChatLegacy, 31, "31 仅作为取不到支付串时的兼容回退")
+        XCTAssertEqual(PGProtocol.payTitle(32), "微信支付")
+        XCTAssertEqual(PGProtocol.payTitle(31), "微信支付")
+    }
+
     func testWeChatAppJSONKeepsSDKFieldsAndOffersGeneratedBackupLink() {
         let result = PGProtocol.handoff(param: weChatAppJSON, payType: PGProtocol.payTypeWeChat)
         XCTAssertTrue(result.isWechatAppParam)

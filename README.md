@@ -19,8 +19,8 @@
 ## 洗衣机模块说明
 
 - 登录 Token 与手机号存入 Keychain；待支付订单信息使用 AES-GCM 加密文件保存，密钥在 Keychain。
-- 已接入微信官方 OpenSDK 2.1.1：当订单返回完整的 App 支付参数（`appid` / `partnerid` / `prepayid` / `noncestr` / `timestamp` / `sign`）时，优先通过 `PayReq` 拉起微信收银台；回调结果以服务端订单/支付状态查询为准。服务端返回的 `mweb_url`、`code_url`、`weixin://` scheme 仍保留为回退。
-- 若服务端只返回小程序 JSAPI 参数（含 `package=prepay_id=...` / `paySign` / `nonceStr` / `timeStamp`，缺 `partnerid`），客户端按胖乖 1.0.21/1.0.22 的兼容做法生成四组 `weixin://wap/pay` 候选：只在缺 `appid` 时补小程序 AppID `wxd1eab8ed00ec3c5b`，已有 `appid` 原样保留；主按钮依次尝试原生 `PayReq` → 逐条 wap 链接 → H5/二维码，不再用 `isWXAppInstalled` 预检或注册失败阻断发送。该链接仍不是完整 App 支付参数，可能被微信以签名或商户参数不正确拒绝；若仍失败，请换余额 / 支付宝，或用另一台手机扫码。详见 [WECHAT-PAYMENT.md](WECHAT-PAYMENT.md)。
+- 已接入微信官方 OpenSDK 2.1.1：微信预支付默认请求官方 1.0.19 IPA 使用的 `payType = 32`；只有 32 取不到支付串时才用 `payType = 31` 兼容兜底。32 返回完整的 App 支付参数（`appid` / `partnerid` / `prepayid` / `noncestr` / `timestamp` / `sign`）时，优先通过 `PayReq` 拉起微信收银台；回调结果以服务端订单/支付状态查询为准。服务端返回的 `mweb_url`、`code_url`、`weixin://` scheme 仍保留为回退。
+- 31 返回的小程序 JSAPI 参数（含 `package=prepay_id=...` / `paySign` / `nonceStr` / `timeStamp`，缺 `partnerid`）不会再被当作 App 支付参数发送；客户端仅按兼容做法生成四组 `weixin://wap/pay` 候选：只在缺 `appid` 时补小程序 AppID `wxd1eab8ed00ec3c5b`，已有 `appid` 原样保留；主按钮对 31 依次尝试 wap 链接 → H5/二维码，不再用 `isWXAppInstalled` 预检或注册失败阻断发送。该链接仍不是完整 App 支付参数，可能被微信拒绝；若仍失败，请换余额 / 支付宝，或用另一台手机扫码。详见 [WECHAT-PAYMENT.md](WECHAT-PAYMENT.md)。
 - 原生支付需要同时满足：签名安装后的 App 带 `applinks:` 权限、微信开放平台为该移动应用 AppID 登记了当前 Bundle ID 与 Universal Link、关联域名提供有效 AASA。仓库默认使用从胖乖生活官方客户端提取的移动应用 AppID `wxfe32bf17aed1de7a` 与官方 H5 域名 `h5.qiekj.com` 做兼容尝试；当前 Bundle ID 为 `com.lnedu.campusassistant`，若未在开放平台登记，微信会拒绝或无法回跳。完整配置和限制见 [WECHAT-PAYMENT.md](WECHAT-PAYMENT.md)。
 - 扫码使用系统相机并需要相机权限；二维码展开展示、不写入相册。
 - 已通过多轮 GitHub Actions 的 Release 真机架构编译、未签名打包和包结构校验；真机或模拟器的启动、页面点击与支付到账实测仍待执行。

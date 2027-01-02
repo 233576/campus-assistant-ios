@@ -8,24 +8,32 @@
 - iOS 的 `PayReq` 没有 `appId` 字段：`WeChatPayManager` 发送前会用实际使用的移动应用 AppID 调用 `WXApi.registerApp`。`BaseReq.openID` 是微信用户标识，不是 AppID，不能填成 AppID。
 - `WXApi.registerApp` 只作为拉起前的准备，返回失败不会阻断后续 `WXApi.send`；不预检 `WXApi.isWXAppInstalled()`（侧载/TrollStore 环境可能误报未安装）。原生请求被微信拒绝后，支付面板会继续尝试兼容链接，再回退 H5/二维码。
 - `CampusAssistantApp` 处理 URL Scheme 与 Universal Link 回调；支付结果最终以服务端 `payStatus` / 查单为准，不把客户端 `errCode == 0` 当作到账。
-- 微信渠道预支付默认请求 `payType = 31`；若 `prepayParam` 为空，仅对微信 31→32 兜底重试一次（32 不作为主请求值）。
+- 微信渠道预支付默认请求 `payType = 32`；只有 32 没有取到支付串时才请求 `payType = 31` 兼容渠道兜底，并把实际取到支付串的渠道值写回待支付订单。
+- 只有 `payType == 32` 才尝试构造 `PayReq`；31 返回的 JSAPI/兼容参数只走 `weixin://wap/pay`、H5 或扫码回退，不能再伪装成 App 支付参数发给微信。
+- 旧版本缓存下来、渠道值仍是 31 的微信待支付订单，在重新取支付串或重开面板时也会先请求 32，取不到支付串才回退 31。
 - 仓库默认配置：
   - `WECHAT_APP_ID = wxfe32bf17aed1de7a`
   - `WECHAT_UNIVERSAL_LINK_HOST = h5.qiekj.com`
-- `wxfe32bf17aed1de7a` 是从胖乖生活官方 Android 客户端 v1.154.0 的 `WXPayEntryActivity`、`WXEntryActivity`、`WechatSdkKt.wechatPay` 中核对到的移动应用 AppID，不是小程序 AppID。官方 iOS App（`com.qiekj.QEUser`）也使用同一移动应用体系。
+- `wxfe32bf17aed1de7a` 是从胖乖生活官方 Android 客户端 v1.154.0 的 `WXPayEntryActivity`、`WXEntryActivity`、`WechatSdkKt.wechatPay` 中核对到的移动应用 AppID，不是小程序 AppID。当前提供的胖乖 iOS 1.0.19 IPA（Bundle ID `com.pangguai.ios`）二进制里没有写死 wx AppID；它在 `WeChatPay.parse` 中从服务端 `prepayParam` 读取 `appid` 后动态注册。因此本工程的 `WECHAT_APP_ID` 仅是构建兜底配置，服务端返回的 `appid` 优先。
 
-## 胖乖 1.0.21 / 1.0.22 兼容回退（本次按总结与参考源对齐，未真机验证）
+## 胖乖官方 IPA 与 1.0.21 / 1.0.22 兼容回退
 
-胖乖 1.0.21/1.0.22 的实际兼容逻辑是：`/pay/unify/prePay` 默认用 `payType=31`（`32` 作为失败兜底）；`wechatSchemes` 将支付串拍平后生成四组 `weixin://wap/pay` 候选，缺 `appid` 时补 **小程序 AppID** `wxd1eab8ed00ec3c5b`，已有 `appid` 不替换；`PayReq` 是否可尝试只看 `partnerid` / `prepayid` / `sign`，不要用 AppID 替换或 `isWXAppInstalled` 预检阻断；原生请求失败后优先逐个尝试 wap 链接，最后才走 H5 网页。iOS 端本次按这个行为修正：
+对 `Pangguai.ipa`（Info.plist 为 1.0.19，Bundle ID `com.pangguai.ios`）的静态分析显示：
+
+- `PaySheet.openPayTarget` 只在 `payType == 32` 时构造并发送 `WXApiObject.PayReq`；`PGProtocol.payTitle` 把 32 显示为“微信支付”，31 不是这条原生支付分支。
+- `WeChatPay.parse` 从 `prepayParam` 读取 `appid` / `partnerid` / `prepayid` / `noncestr` / `timestamp` / `sign`，`partnerid` / `prepayid` / `sign` 是必需项；`appid` 非空时才 `WXApi.registerApp`。`PayReq` 没有写入 `appId`，也没有把 AppID 填进 `openID`。
+- `PGClient.prePay(orderNo:payType:againFlag:)` 的 `requestPrePay` 首次调用传入空 `againFlag`，所以“缺 againFlag”不是这次 appid 报错的原因。
+
+1.0.21/1.0.22 的兼容逻辑保留做回退：`wechatSchemes` 将支付串拍平后生成四组 `weixin://wap/pay` 候选，缺 `appid` 时补 **小程序 AppID** `wxd1eab8ed00ec3c5b`，已有 `appid` 不替换。此前把 31 当作微信主渠道会拿到 JSAPI 参数，既有缺 `partnerid` 的情况，也可能带着不属于当前移动应用的 appid，从而在微信端触发“商户传入的 appid 参数不正确”。本轮改为：
 
 - `PGProtocol.wechatMiniAppId = wxd1eab8ed00ec3c5b` 只用于**补缺 `appid` 的 wap 兼容链接**；不再把旧小程序 AppID 或缺失 AppID 改成官方安卓移动应用 AppID `wxfe32bf17aed1de7a`，也不会替换服务端已给出的 `appid`。
 - `PGProtocol.wechatSchemes` 依次生成四组候选：带 `signType` 的 JSAPI；去 `signType` 的 JSAPI；带 `partnerid`/`signType` 的 App 形态；不带 `appid` 的兜底。空值会被过滤并排序编码，重复 URL 会去重；服务端原样给出的 `weixin://`/`wxp://` 保留在先。
 - `PGProtocol.wechatPaymentLink` 仍是「生成微信支付链接」按钮的便捷方法：优先返回服务端真实 H5/二维码链接，没有再返回第一条生成的 wap 链接；这不改变主支付按钮的拉起顺序。
-- 主支付按钮顺序为：原生 OpenSDK `PayReq` → `handoff.schemes` 逐个 `open` → H5 网页/二维码；`PayReq` 发送被拒或微信回调失败时会继续走兼容回退。原生 `PayReq` 参数解析不要求 `nonceStr`/`timestamp`；后者缺失时用当前时间兜底。
+- 主支付按钮顺序为：`payType == 32` 时原生 OpenSDK `PayReq` → `handoff.schemes` 逐个 `open` → H5 网页/二维码；`payType == 31` 时直接从 `handoff.schemes` 开始，不发送原生 `PayReq`。`PayReq` 发送被拒或微信回调失败时会继续走兼容回退。原生 `PayReq` 参数解析不要求 `nonceStr`/`timestamp`；后者缺失时用当前时间兜底。
 - `WECHAT_APP_ID` / `WeChatConfiguration` 的 `wxfe32bf17aed1de7a` 只作为原生 OpenSDK 的移动应用注册配置，不再作为缺省 wap `appid` 注入。
 - 支付宝的 `k=v&...` orderString 也会包进官方 `alipays://platformapi/startapp?appId=20000125&orderSuffix=...` 入口。
 
-**这不是“原生 App 支付已修好”的结论。** 抓到的小程序 JSAPI `prepayParam` 只有 `nonceStr/package/paySign/signType/timeStamp`，没有 `partnerid`，不能直接构造标准 `PayReq`；所以实际仍主要依赖 wap 兼容链接。补 `wxd1eab8ed00ec3c5b` 只解决缺 `appid` 的拒付原因，不能保证签名被微信接受；wap 仍可能返回验签失败。要稳定使用真正的原生 App 支付，仍需服务端返回完整移动应用 App 支付参数（`partnerid` / `prepayid` / `noncestr` / `timestamp` / `sign`），并完成下面的微信开放平台登记、签名与 AASA 配置。
+**本次修改只能修复“选错渠道”的客户端问题，不能替代真机与商户配置验证。** 如果 32 返回完整的移动应用 App 支付参数，客户端会按官方 IPA 的方式注册 `appid` 并发送 `PayReq`；如果服务端对 32 仍返回 JSAPI 参数或空，客户端会保留 31/wap/H5/扫码回退，但 JSAPI 参数不能直接当作标准 App 支付使用。能否稳定使用真正的原生 App 支付，仍取决于服务端 32 渠道参数、微信开放平台登记、签名与 AASA 配置。
 
 ## 为什么现在仍不能保证“日用”
 
@@ -35,7 +43,7 @@
 - 未签名 IPA：没有可用的签名与 `associated-domains` 权限
 - 默认关联域名：`h5.qiekj.com`
 
-而胖乖生活官方 iOS 应用的 Bundle ID 是 `com.qiekj.QEUser`。没有微信开放平台后台权限，就无法把新的 Bundle ID 登记到官方 AppID 下，也无法替该 AppID 配置本应用的关联域名。并且实测 `https://h5.qiekj.com/.well-known/apple-app-site-association` 返回 H5 页面 HTML（不是 AASA JSON），所以系统层面的 Universal Link 回跳也不成立。
+而用户提供的胖乖生活官方 iOS 1.0.19 IPA 的 Info.plist Bundle ID 是 `com.pangguai.ios`。没有微信开放平台后台权限，就无法把新的 Bundle ID 登记到官方 AppID 下，也无法替该 AppID 配置本应用的关联域名。并且此前请求 `https://h5.qiekj.com/.well-known/apple-app-site-association` 得到的是 H5 页面 HTML（不是 AASA JSON），所以系统层面的 Universal Link 回跳也不成立。
 
 因此本项目已经把原生 OpenSDK 调用链、参数校验、回调处理、回退路径和构建配置全部做好，但要让原生 App 支付真正稳定可用，还缺少**微信开放平台侧的应用登记与域名 AASA**，这不是单纯改代码能补上的。
 
