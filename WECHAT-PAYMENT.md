@@ -93,12 +93,12 @@
 
 ## 已完成的构建验证
 
-- **本次兼容回退构建**：GitHub Actions run [`53160071823`](https://github.com/233576/campus-assistant-ios/actions/runs/53160071823)（commit `a11954a2a640822f1b03569c0e7da255c0c72805`，attempt 3）全部步骤成功，`** BUILD SUCCEEDED **`；attempt 1/2 在 runner 排队阶段被取消，未开始编译，重跑后成功。
-  - 产物：`CampusAssistant-unsigned.ipa`，1,377,209 字节，SHA-256 `313e341538370808d69511a82b5e9af361e711a9595c387978d940fa28d0675c`。
+- **本轮兼容修正构建**：GitHub Actions run [`53234153863`](https://github.com/233576/campus-assistant-ios/actions/runs/53234153863)（commit `47d6333f67319a25c19527beed4d3c13c69e8b0a`，attempt 1）全部步骤成功，`** BUILD SUCCEEDED **`。
+  - 产物：`CampusAssistant-unsigned.ipa`，1,382,099 字节，SHA-256 `35e2b2546f2b22671ae9d21267f28cfd14995a3da2c45fc175003dd6dc9c230c`。
   - 解包核对：`verify_ipa.py` 返回 `PASS`；arm64 真机架构，最低 iOS 16.0，无 `_CodeSignature` 与描述文件；`Info.plist` 中 `CFBundleIdentifier=com.lnedu.campusassistant`、`WeChatAppID=wxfe32bf17aed1de7a`、`WeChatUniversalLink=https://h5.qiekj.com/`，URL Scheme 已展开；二进制中包含 `weixin://wap/pay` 与 `WXApi`，`Assets.car` 存在。
-  - 说明：该结果证明新增兼容回退代码已编译进包、未签名打包链路正常；**不证明**兼容链接能被微信受理，也不证明原生 App 支付已在真机到账。
-- 之前的原生 OpenSDK 构建：GitHub Actions run `53153483647`（commit `55498ac741a56ad6f6cc2f9f29c2e5556feb06cb`，attempt 2）构建成功；该提交已移除误写入 `PayReq.openID` 的 `AppID`。
-- Swift 编译通过，OpenSDK 2.1.1 从腾讯官方地址下载并通过 SHA-256 校验；没有影响支付链路的编译警告。
-- 产物 `CampusAssistant-unsigned.ipa` 大小 1,358,505 字节，SHA-256 为 `e8ef16a018e20097c6eb0d599e1f40c4c44909789949d2644368bfd23b8156e8`。
-- 解包核对：`Payload/CampusAssistant.app` 结构正确，arm64 真机架构，最低 iOS 16.0，无 `_CodeSignature` 与描述文件；`Info.plist` 中 `WeChatAppID=wxfe32bf17aed1de7a`、`WeChatUniversalLink=https://h5.qiekj.com/`、URL Scheme 也正确展开。
+  - 流程核对：本轮采用与胖乖 1.0.21/1.0.22 对齐的四组 wap 候选、服务端原 `appid` 保留/缺失时补 `wxd1eab8ed00ec3c5b`、移除 `isWXAppInstalled` 预检与注册门禁；是否被微信受理与能否到账仍需真机确认。
+  - 说明：XCTest 9 项协议测试未在 CI 运行（本机无 Xcode，CI 仅构建 App target），构建通过不等于单测通过。
+- 历史构建：
+  - run `53160071823`（commit `a11954a2a640822f1b03569c0e7da255c0c72805`，attempt 3）成功验证了 `weixin://wap/pay` 兼容回退；
+  - run `53153483647`（commit `55498ac741a56ad6f6cc2f9f29c2e5556feb06cb`，attempt 2）成功验证了原生 OpenSDK 构建链。
 - 尚未在真机带微信的环境下验证 `PayReq` 拉起与到账；上面列出的微信开放平台登记、签名与 AASA 仍是“稳定日用”的前置条件。
