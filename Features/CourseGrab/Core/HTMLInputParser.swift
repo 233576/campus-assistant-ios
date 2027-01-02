@@ -205,9 +205,6 @@ enum HTMLInputParser {
 
     static func decodeEntityReferences(_ input: String) -> String {
         guard input.contains("&") else { return input }
-        let named: [String: Character] = [
-            "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}"
-        ]
         var result = ""
         var index = input.startIndex
         while index < input.endIndex {

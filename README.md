@@ -55,7 +55,7 @@ bash scripts/ci/build-unsigned.sh
 
 构建完成后会生成 `CampusAssistant-unsigned.ipa`，以及用于核对的 `ipa-listing.txt`。完整 CI 位于 `.github/workflows/ios-unsigned.yml`。
 
-最新代码验证：弹窗交互改版构建 run `53251930004` 已通过（commit `ae6d767e2f38fb469fab7af77b57235c76cbbebf`），产物 SHA-256 `73967d07fc752dd53d1c55d19ed67021c1893073f4b5ef6c40d5779095462984`。发布前本地静态校验 `swift_files=43 parse_error_files=0`；GitHub Actions 的未签名 IPA 结构校验为 PASS（arm64 真机架构、无 `_CodeSignature` 与描述文件）。该结果证明代码已编译打包，不代表真机启动、页面交互或微信支付到账已经实测；本轮 XCTest 未在 CI 运行。
+抢课整合构建验证：GitHub Actions run `53256375129` 已通过（commit `cdd465d8334b1ded504c764b2f7b82bba03c4d2b`），产物 SHA-256 `47ad5b0e5a1cd82e3391927e8ba00a4833ae084e98b77dd9429a39bc71723d3d`。发布前本地静态校验 `swift_files=67 parse_error_files=0`；GitHub Actions 的未签名 IPA 结构校验为 PASS（arm64 真机架构、无 `_CodeSignature` 与描述文件）。该结果证明代码已编译打包，不代表真机启动、页面交互或抢课选课已实测；本轮 XCTest 未在 CI 运行。此前弹窗交互改版构建 run `53251930004`（commit `ae6d767e2f38fb469fab7af77b57235c76cbbebf`，SHA-256 `73967d07fc752dd53d1c55d19ed67021c1893073f4b5ef6c40d5779095462984`）也已通过。
 
 微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
 
