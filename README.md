@@ -70,6 +70,8 @@ Live Activity 业务接入构建验证：GitHub Actions run `53288734262` 已通
 
 CI 单元测试验证：GitHub Actions run `53299092009`（commit `7187ab8b94ef65983106118cf10b722e89534bf1`）的单元测试与未签名打包两个 job 均通过，68 个 XCTest 全部通过、0 失败；同一 run 的 `CampusAssistant-unsigned.ipa` SHA-256 为 `f811ceacdb3bb7bb845d0a84e6a36061a4f0a4ae4e9e91323ffa8a8e659a6a8d`。该轮同时修复了 `WeChatPayRequest` 在服务端缺少 `nonceStr`/`timestamp` 时未补齐字段的问题，并修正了非法 Base64 RSA 参数应报 `.base64Decode` 的测试预期。客户端补齐仅保证传给 OpenSDK 的请求字段完整，微信原生支付仍以服务端签名字段齐全、签名有效及真实设备/签名环境为准。
 
+灵动岛常驻问题修复构建验证：GitHub Actions run `53313227468`（commit `eedb42bb82591006b4c2c2feadd7a91a2380bd32`）全部步骤通过，68 个 XCTest 全部通过、0 失败；`CampusAssistant-unsigned.ipa` 大小 2,296,813 bytes，SHA-256 `46eb02d6214914881aac04f9b09fefc6182134780fdf899f1d14dd9d60afe7c1`。该轮修复校园网在启动或刷新时无条件创建“未连接”灵动岛的问题：只有认证成功且 Wi-Fi 链路可用时才启动或更新 Wi-Fi Live Activity，未检测、未连接、离开 Wi-Fi 或切换账号时结束并清理旧活动；洗衣完整刷新时，如没有运行中订单则清理残留，仍有运行中订单则补建。为避免 macOS runner 排队导致独立测试 job 被取消，workflow 已把单元测试合并到构建 job（先上传 IPA 与构建日志，再运行测试并上传测试日志）。解包结构校验 PASS：主 App 与 `CampusWidget.appex` 均为 arm64 真机架构，包内无 `_CodeSignature` 或描述文件；真机灵动岛显示、后台更新和 App Group 共享仍未实测。
+
 微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
 
 > 未签名 IPA 不能直接安装。需通过 TrollStore / AltStore / SideStore / Sideloadly 等工具自签后安装；免费 Apple ID 自签通常只有 7 天有效期，需要定期续签。
