@@ -131,13 +131,13 @@ struct WashingPaySheet: View {
                     .disabled(paying || switching)
                 }
             }
-            .confirmationDialog("撤销这笔订单？", isPresented: $confirmCancel, titleVisibility: .visible) {
+            .alert("确定要撤销这笔订单？", isPresented: $confirmCancel) {
                 Button("撤销订单", role: .destructive) {
                     Task { await cancelOrder() }
                 }
-                Button("再等等", role: .cancel) {}
+                Button("保留订单", role: .cancel) {}
             } message: {
-                Text("撤销后这笔待支付订单会失效，需要重新下单。")
+                Text("撤销后这笔待支付订单会失效，需要重新下单；当前不会扣款。")
             }
             .sheet(isPresented: $showingRecharge) {
                 WashingRechargeView().environmentObject(store)

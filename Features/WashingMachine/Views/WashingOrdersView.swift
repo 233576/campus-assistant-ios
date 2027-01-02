@@ -5,6 +5,7 @@ struct WashingOrdersView: View {
     @EnvironmentObject private var store: WashingMachineStore
 
     @State private var cancelling: PGOrder?
+    @State private var confirmPendingCancel = false
 
     var body: some View {
         List {
@@ -59,21 +60,29 @@ struct WashingOrdersView: View {
         .refreshable {
             await store.refreshOrders()
         }
-        .confirmationDialog(
-            cancelling.map { "撤销订单 \($0.orderNo.isEmpty ? $0.id : $0.orderNo)？" } ?? "",
-            isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
-            titleVisibility: .visible
-        ) {
+        .alert("确定要撤销这笔订单？", isPresented: Binding(
+            get: { cancelling != nil },
+            set: { if !$0 { cancelling = nil } }
+        )) {
             if let order = cancelling {
-                Button("撤销这笔订单", role: .destructive) {
+                Button("撤销订单", role: .destructive) {
                     let target = order
                     cancelling = nil
                     Task { await store.cancel(order: target) }
                 }
-                Button("算了", role: .cancel) { cancelling = nil }
+                Button("保留订单", role: .cancel) { cancelling = nil }
             }
         } message: {
-            Text("未启动的订单可以撤销，已经出水的撤销不掉。")
+            Text(cancelling.map { "订单 \($0.orderNo.isEmpty ? $0.id : $0.orderNo) 只有未启动时才能撤销，撤销后无法恢复。" }
+                 ?? "只有未启动的订单才能撤销，撤销后无法恢复。")
+        }
+        .alert("确定要撤销待支付订单？", isPresented: $confirmPendingCancel) {
+            Button("撤销订单", role: .destructive) {
+                Task { await store.cancelPending() }
+            }
+            Button("保留订单", role: .cancel) {}
+        } message: {
+            Text("撤销后这笔待支付订单会失效，需要重新下单。")
         }
     }
 
@@ -105,7 +114,7 @@ struct WashingOrdersView: View {
                 .buttonStyle(CapsuleButtonStyle(tint: AppPalette.accent, fillsWidth: true, height: 42))
 
                 Button(role: .destructive) {
-                    Task { await store.cancelPending() }
+                    confirmPendingCancel = true
                 } label: {
                     Text("撤销")
                         .font(.subheadline.weight(.medium))

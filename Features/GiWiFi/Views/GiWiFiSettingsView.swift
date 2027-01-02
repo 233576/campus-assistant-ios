@@ -45,10 +45,10 @@ struct GiWiFiSettingsView: View {
                 GiWiFiProfileEditorView(profile: profile).environmentObject(store)
             }
             .alert("重新生成设备标识？", isPresented: $confirmingReset) {
-                Button("取消", role: .cancel) {}
-                Button("生成", role: .destructive) { store.resetAppUuid() }
+                Button("保持当前标识", role: .cancel) {}
+                Button("重新生成", role: .destructive) { store.resetAppUuid() }
             } message: {
-                Text("下次认证会以新设备身份登录，可能需要重新换绑。")
+                Text("下次认证会以新设备身份登录，可能需要重新换绑；当前设备标识无法恢复。")
             }
         }
     }

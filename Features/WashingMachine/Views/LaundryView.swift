@@ -76,24 +76,17 @@ struct LaundryView: View {
         .sheet(isPresented: $showingRecharge) {
             WashingRechargeView().environmentObject(store)
         }
-        .confirmationDialog(
-            confirming.map { "确认下单：\($0.name) \($0.priceText)" } ?? "",
-            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let sku = confirming {
-                Button("用\(PGProtocol.payTitle(store.settings.payType))付 \(sku.priceText)") {
-                    let target = sku
-                    confirming = nil
-                    Task {
-                        let ok = await store.placeOrder(sku: target)
-                        if ok { showingPay = true }
+        .sheet(item: $confirming) { sku in
+            WashingOrderConfirmSheet(sku: sku, initialPayType: store.settings.payType) {
+                // 先让下单 Sheet 完整退场；随后再打开收银台，避免 iPad 连续弹层失败。
+                confirming = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    if store.pending != nil {
+                        showingPay = true
                     }
                 }
-                Button("取消", role: .cancel) { confirming = nil }
             }
-        } message: {
-            Text("付款后洗衣机才会启动；未付款的订单可以在订单页撤销。")
+            .environmentObject(store)
         }
         .alert("提示", isPresented: Binding(
             get: { store.errorMessage != nil },

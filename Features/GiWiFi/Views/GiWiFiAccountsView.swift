@@ -70,19 +70,19 @@ struct GiWiFiAccountsView: View {
             .sheet(item: $editing) { account in
                 GiWiFiAccountEditorView(account: account).environmentObject(store)
             }
-            .alert("删除账号？", isPresented: Binding(
+            .alert("删除这个校园网账号？", isPresented: Binding(
                 get: { pendingDelete != nil },
                 set: { if !$0 { pendingDelete = nil } }
             )) {
-                Button("取消", role: .cancel) { pendingDelete = nil }
-                Button("删除", role: .destructive) {
+                Button("保留账号", role: .cancel) { pendingDelete = nil }
+                Button("删除账号", role: .destructive) {
                     if let account = pendingDelete {
                         store.deleteAccount(account.id)
                     }
                     pendingDelete = nil
                 }
             } message: {
-                Text(pendingDelete.map { "「\($0.displayName)」的密码会一并从钥匙串删除。" } ?? "")
+                Text(pendingDelete.map { "「\($0.displayName)」的密码会从钥匙串删除，之后需要重新登录。" } ?? "")
             }
         }
     }

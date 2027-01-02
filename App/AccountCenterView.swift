@@ -43,30 +43,30 @@ struct AccountCenterView: View {
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .confirmationDialog("退出洗衣机会话？", isPresented: $confirmWashingLogout, titleVisibility: .visible) {
+            .alert("退出洗衣机账号？", isPresented: $confirmWashingLogout) {
                 Button("退出洗衣机会话", role: .destructive) {
                     washingStore.logout()
                 }
-                Button("取消", role: .cancel) {}
+                Button("保持登录", role: .cancel) {}
             } message: {
                 Text("将清除本机保存的洗衣机登录令牌和待支付记录，不会影响校园网模块。")
             }
-            .confirmationDialog("退出校园网当前账号？", isPresented: $confirmGiWiFiLogout, titleVisibility: .visible) {
+            .alert("退出当前校园网账号？", isPresented: $confirmGiWiFiLogout) {
                 Button("退出当前账号", role: .destructive) {
                     giWiFiStore.signOutCurrentAccount()
                 }
-                Button("取消", role: .cancel) {}
+                Button("保持登录", role: .cancel) {}
             } message: {
                 Text("仅清除本机保存的密码和登录状态，不会调用网关下线接口，已认证的网络可能仍在线。")
             }
-            .confirmationDialog("退出全部账号？", isPresented: $confirmAllLogout, titleVisibility: .visible) {
+            .alert("退出全部账号？", isPresented: $confirmAllLogout) {
                 Button("退出全部账号", role: .destructive) {
                     if washingStore.loggedIn {
                         washingStore.logout()
                     }
                     giWiFiStore.signOutAllAccounts()
                 }
-                Button("取消", role: .cancel) {}
+                Button("保持登录", role: .cancel) {}
             } message: {
                 Text("会清除两个模块在本机保存的登录态和密码；账号列表、设置、订单与日志仍会保留。")
             }
