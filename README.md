@@ -44,6 +44,8 @@ bash scripts/ci/build-unsigned.sh
 
 构建完成后会生成 `CampusAssistant-unsigned.ipa`，以及用于核对的 `ipa-listing.txt`。完整 CI 位于 `.github/workflows/ios-unsigned.yml`。
 
+最新代码验证：微信 App/JSAPI 兼容回退构建 run `53160071823` 已通过，产物 SHA-256 `313e341538370808d69511a82b5e9af361e711a9595c387978d940fa28d0675c`。该结果证明代码已编译打包，不代表微信受理兼容链接或原生支付已在真机到账。
+
 微信配置默认读取 `BuildSupport/WeChat.xcconfig`；GitHub Actions 也可以使用仓库 Variables `WECHAT_APP_ID` 与 `WECHAT_UNIVERSAL_LINK_HOST` 覆盖默认值（两者需同时设置）。它们是普通仓库变量，不是 Secret，也不应写入 Token。
 
 > 未签名 IPA 不能直接安装。必须通过 TrollStore、AltStore、SideStore、Sideloadly 等工具或环境处理后安装；具体限制和最终安装说明将在交付阶段补全。
