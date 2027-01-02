@@ -105,6 +105,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Widget
+      - path: Shared/LiveActivities
     info:
       path: BuildSupport/Generated/CampusWidget-Info.plist
       properties:
