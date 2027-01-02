@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Network
 
 /// 应用状态机：负责认证、状态轮询、自动重连、多账号与日志。
 @MainActor
@@ -55,6 +56,14 @@ final class GiWiFiStore: ObservableObject {
 
     private var autoTask: Task<Void, Never>?
     private var launchTask: Task<Void, Never>?
+    private let wifiPathMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
+    private let wifiPathQueue = DispatchQueue(label: "com.lnedu.campusassistant.wifi-path")
+    private var wifiMonitoringStarted = false
+    private var observedInitialWiFiPath = false
+    private var wifiLinkAvailable: Bool?
+    private var wifiLiveActivityStarted = false
+    private var wifiLiveActivityTask: Task<Void, Never>?
+    private var wifiStateCancellable: AnyCancellable?
     private static let settingsKey = "giwifi.settings.v2"
     private static let legacySettingsKey = "giwifi.settings.v1"
     private static let logLimit = 300
@@ -100,6 +109,75 @@ final class GiWiFiStore: ObservableObject {
 
         settings = loaded
         persist()
+        startWiFiLiveActivityMonitoring()
+    }
+
+    // MARK: - Live Activity 业务接入
+
+    /// 监听系统 Wi-Fi 路径变化和校园网认证状态变化，同步本地 Live Activity。
+    /// 只读取状态，不改变原有认证、自动重连和账号逻辑。
+    private func startWiFiLiveActivityMonitoring() {
+        guard !wifiMonitoringStarted else { return }
+        wifiMonitoringStarted = true
+
+        wifiStateCancellable = $state
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    self?.scheduleWiFiLiveActivitySync()
+                }
+            }
+
+        wifiPathMonitor.pathUpdateHandler = { [weak self] path in
+            let available = path.status == .satisfied && path.usesInterfaceType(.wifi)
+            Task { @MainActor in
+                guard let self else { return }
+                let previous = self.wifiLinkAvailable
+                self.wifiLinkAvailable = available
+                let firstPath = !self.observedInitialWiFiPath
+                self.observedInitialWiFiPath = true
+                self.scheduleWiFiLiveActivitySync()
+
+                // 首次路径事件交给现有的启动检测；此后每次重新连上 Wi-Fi 时
+                // 复用只读的 refreshState 检查一次认证状态，不触发认证。
+                if available, previous == false, !firstPath {
+                    await self.refreshState()
+                    self.scheduleWiFiLiveActivitySync()
+                }
+            }
+        }
+        wifiPathMonitor.start(queue: wifiPathQueue)
+        scheduleWiFiLiveActivitySync()
+    }
+
+    /// 合并短时间内的多次状态变化，再由管理器按自身节流规则更新。
+    private func scheduleWiFiLiveActivitySync() {
+        guard #available(iOS 16.1, *) else { return }
+        wifiLiveActivityTask?.cancel()
+        wifiLiveActivityTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled, let self else { return }
+
+            let manager = LiveActivityManager.shared
+            if !self.wifiLiveActivityStarted {
+                self.wifiLiveActivityStarted = true
+                await manager.startWiFiMonitor(networkName: "校园网")
+            }
+
+            // 只取 Wi-Fi 接口 en0 的地址，避免把蜂窝网络的 IP 显示成校园网地址。
+            let ipAddress = NetworkIdentity.interfaces()
+                .first(where: { $0.interfaceName == "en0" })?
+                .ipv4 ?? ""
+            let linkUp = (self.wifiLinkAvailable ?? false) || !ipAddress.isEmpty
+            let isConnected = self.state == .online && linkUp
+            // iOS 公共 API 不向普通 App 提供 Wi-Fi RSSI；在线时显示满格，
+            // 仅连上链路但未认证时显示两格，断开为空格。
+            let signal = isConnected ? 4 : (linkUp ? 2 : 0)
+            await manager.updateWiFiStatus(
+                isConnected: isConnected,
+                signalStrength: signal,
+                ipAddress: ipAddress
+            )
+        }
     }
 
     /// 记住这次真正生效的网关名，下次第一次就直连它，不再先撞一次 DENY。

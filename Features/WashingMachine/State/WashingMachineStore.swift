@@ -51,6 +51,7 @@ final class WashingMachineStore: ObservableObject {
     private var detailBusy = false
     private var clock: Timer?
     private var finishedOrderIds: Set<String> = []
+    private var liveActivityOrderId: String?
 
     private var client = PGClient()
     private var countdownTask: Task<Void, Never>?
@@ -554,6 +555,7 @@ final class WashingMachineStore: ObservableObject {
             noticeMessage = "已用余额付掉 \(orderId)"
             await refreshOrders()
             await refreshProfile()
+            startWashingLiveActivityIfNeeded(for: orderId)
             return true
         }
         if outcome.param.isEmpty {
@@ -594,6 +596,7 @@ final class WashingMachineStore: ObservableObject {
             noticeMessage = "已用余额付掉 \(current.orderId)"
             await refreshOrders()
             await refreshProfile()
+            startWashingLiveActivityIfNeeded(for: current.orderId)
             return
         }
         if outcome.param.isEmpty {
@@ -622,6 +625,7 @@ final class WashingMachineStore: ObservableObject {
             noticeMessage = "已用余额付掉 \(current.orderId)"
             await refreshOrders()
             await refreshProfile()
+            startWashingLiveActivityIfNeeded(for: current.orderId)
             return nil
         }
         if outcome.param.isEmpty {
@@ -736,6 +740,7 @@ final class WashingMachineStore: ObservableObject {
             noticeMessage = "已用余额付掉 \(current.orderId)"
             await refreshOrders()
             await refreshProfile()
+            startWashingLiveActivityIfNeeded(for: current.orderId)
             return nil
         }
         log("余额支付失败 → code=\(wallet.code) \(wallet.message)")
@@ -759,6 +764,7 @@ final class WashingMachineStore: ObservableObject {
             persistPending()
             noticeMessage = "支付成功，洗衣机即将启动"
             await refreshOrders()
+            startWashingLiveActivityIfNeeded(for: current.orderId)
         } else if !response.ok {
             errorMessage = "查询失败：\(response.message)"
         }
@@ -844,6 +850,7 @@ final class WashingMachineStore: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.now = Date()
+                self.updateWashingLiveActivity(at: self.now)
                 self.checkFinish()
                 if self.now.timeIntervalSince(self.lastDetailAt) > 25 {
                     Task { await self.refreshActiveDetail() }
@@ -861,6 +868,7 @@ final class WashingMachineStore: ObservableObject {
 
     /// 倒计时走完的那一下：震动 + 记一条日志，只触发一次。
     private func checkFinish() {
+        var didFinish = false
         for order in orders where order.isPaid {
             guard let end = order.endsAt, end <= now else { continue }
             // 只对最近一天的单子响一次，避免打开 App 时被历史订单震到。
@@ -868,8 +876,67 @@ final class WashingMachineStore: ObservableObject {
             let key = order.id.isEmpty ? order.orderNo : order.id
             guard !finishedOrderIds.contains(key) else { continue }
             finishedOrderIds.insert(key)
+            didFinish = true
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             log("洗涤完成：\(order.title)  \(order.functionName)")
+        }
+        if didFinish, runningOrder == nil {
+            liveActivityOrderId = nil
+            if #available(iOS 16.1, *) {
+                Task { @MainActor in
+                    await LiveActivityManager.shared.endWashingMachine()
+                }
+            }
+        }
+    }
+
+    // MARK: - Live Activity 业务接入
+
+    /// 支付成功后启动洗涤 Live Activity。接口偶尔会比支付状态晚一点反映新订单，
+    /// 因此找不到时只重试一次，不阻塞支付主流程。
+    private func startWashingLiveActivityIfNeeded(for orderId: String, retry: Bool = true) {
+        guard #available(iOS 16.1, *) else { return }
+        let key = orderId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, liveActivityOrderId != key else { return }
+        let date = Date()
+        guard let order = orders.first(where: {
+            ($0.id == key || $0.orderNo == key) && $0.isRunning(now: date)
+        }) else {
+            guard retry else { return }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, let self else { return }
+                await self.refreshOrders()
+                self.startWashingLiveActivityIfNeeded(for: key, retry: false)
+            }
+            return
+        }
+        liveActivityOrderId = key
+        let machineName = order.machineName.isEmpty ? order.title : order.machineName
+        let location = order.shopName.isEmpty ? (device?.orgName ?? "") : order.shopName
+        let program = order.functionName.isEmpty ? "\(order.minutes) 分钟洗涤" : order.functionName
+        let duration = TimeInterval(max(order.minutes, 0) * 60)
+        Task { @MainActor in
+            await LiveActivityManager.shared.startWashingMachine(
+                machineName: machineName,
+                location: location,
+                program: program,
+                duration: duration
+            )
+        }
+    }
+
+    /// 由现有每秒计时器驱动；更新频率由 LiveActivityManager 内部节流。
+    private func updateWashingLiveActivity(at date: Date) {
+        guard #available(iOS 16.1, *) else { return }
+        guard let order = runningOrder else { return }
+        let remaining = order.remaining(now: date)
+        let progress = order.progress(now: date)
+        Task { @MainActor in
+            await LiveActivityManager.shared.updateWashingProgress(
+                remaining: remaining,
+                progress: progress
+            )
         }
     }
 
